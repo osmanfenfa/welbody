@@ -93,13 +93,6 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
         "lab.result.create",
         "lab.result.read",
     ],
-    "PHARMACIST": [
-        "prescription.read",
-        "prescription.dispense",
-        "inventory.drug.read",
-        "inventory.drug.update_stock",
-        "medication.list.print",
-    ],
 }
 
 def normalize_role(role: str | None) -> str:
