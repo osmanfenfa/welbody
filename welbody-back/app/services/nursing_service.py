@@ -2,9 +2,7 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 from typing import List, Optional
 from uuid import uuid4
-
 from app.models.care_activity import CareActivity, ActivityStatus
-
 
 class NursingService:
     @staticmethod

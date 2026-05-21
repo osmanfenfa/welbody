@@ -2,12 +2,10 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 from typing import List, Optional
 from uuid import uuid4
-
 from app.models.drug import Drug
 from app.models.prescription import Prescription
 from app.models.patient import Patient
 from app.schemas.pharmacy import DrugCreate, DrugUpdate
-
 
 class PharmacyService:
     @staticmethod

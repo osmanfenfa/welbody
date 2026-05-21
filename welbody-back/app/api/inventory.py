@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List
-
 from app.core.dependencies import get_db, require_admin
 from app.models.user import User
 from app.schemas.inventory import (
@@ -17,13 +16,11 @@ from app.services.pharmacy_service import PharmacyService
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
-
 def _resolve_username(db: Session, user_id: str | None) -> str | None:
     if not user_id:
         return None
     db_user = db.query(User).filter(User.user_id == user_id).first()
     return db_user.username if db_user else None
-
 
 @router.get("/drugs", response_model=List[DrugResponse])
 def list_drugs(
@@ -33,7 +30,6 @@ def list_drugs(
     current_user: dict = Depends(require_admin),
 ):
     return PharmacyService.list_drugs(db, skip=skip, limit=limit)
-
 
 @router.post("/drugs", response_model=DrugResponse, status_code=status.HTTP_201_CREATED)
 def create_drug(
@@ -53,7 +49,6 @@ def create_drug(
     )
     return created
 
-
 @router.get("/drugs/{drug_id}", response_model=DrugResponse)
 def get_drug(
     drug_id: str,
@@ -64,7 +59,6 @@ def get_drug(
     if not drug:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Drug not found")
     return drug
-
 
 @router.put("/drugs/{drug_id}", response_model=DrugResponse)
 def update_drug(
@@ -87,7 +81,6 @@ def update_drug(
     )
     return updated
 
-
 @router.delete("/drugs/{drug_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_drug(
     drug_id: str,
@@ -107,7 +100,6 @@ def delete_drug(
         details=f"Deleted drug {drug_id}",
     )
     return None
-
 
 @router.put("/drugs/{drug_id}/stock", response_model=DrugResponse)
 def update_drug_stock(
@@ -130,7 +122,6 @@ def update_drug_stock(
     )
     return updated
 
-
 @router.get("/supplies", response_model=List[SupplyResponse])
 def list_supplies(
     skip: int = 0,
@@ -139,7 +130,6 @@ def list_supplies(
     current_user: dict = Depends(require_admin),
 ):
     return InventoryService.list_supplies(db, skip=skip, limit=limit)
-
 
 @router.post("/supplies", response_model=SupplyResponse, status_code=status.HTTP_201_CREATED)
 def create_supply(
@@ -159,7 +149,6 @@ def create_supply(
     )
     return created
 
-
 @router.get("/supplies/{supply_id}", response_model=SupplyResponse)
 def get_supply(
     supply_id: str,
@@ -170,7 +159,6 @@ def get_supply(
     if not supply:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supply not found")
     return supply
-
 
 @router.put("/supplies/{supply_id}", response_model=SupplyResponse)
 def update_supply(
@@ -193,7 +181,6 @@ def update_supply(
     )
     return updated
 
-
 @router.delete("/supplies/{supply_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_supply(
     supply_id: str,
@@ -213,7 +200,6 @@ def delete_supply(
         details=f"Deleted supply {supply_id}",
     )
     return None
-
 
 @router.put("/supplies/{supply_id}/stock", response_model=SupplyResponse)
 def update_supply_stock(

@@ -2,7 +2,6 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 
-
 class PatientCreate(BaseModel):
     patient_id: str
     first_name: str
@@ -11,7 +10,6 @@ class PatientCreate(BaseModel):
     gender: Optional[str] = None
     phone: Optional[str] = None
     address: Optional[str] = None
-
 
 class PatientResponse(BaseModel):
     patient_id: str

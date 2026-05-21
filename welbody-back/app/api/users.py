@@ -1,14 +1,11 @@
 """
-User API endpoints for user management
-Only ADMIN users can create, update, and delete other users
+ADMIN users can create, update, and delete other users
 """
-
 from fastapi import APIRouter, Depends, HTTPException, status, Header
 from sqlalchemy.orm import Session
 from datetime import datetime
 from uuid import uuid4
 from typing import Optional
-
 from app.core.dependencies import get_db
 from app.schemas.user import (
     UserCreate,
@@ -21,12 +18,7 @@ from app.utils.auth_utils import decode_token
 
 router = APIRouter(prefix="/users", tags=["users"])
 
-
 def get_current_user(authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None), x_user_role: Optional[str] = Header(None)):
-    """Resolve the current user from `Authorization: Bearer <token>` header
-    or fallback to `X-User-Id` + `X-User-Role` headers for convenience.
-    Returns a dict: {"user_id": ..., "role": ...}
-    """
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1]
         return decode_token(token)
@@ -37,13 +29,11 @@ def get_current_user(authorization: Optional[str] = Header(None), x_user_id: Opt
 
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authentication headers")
 
-
 def verify_admin_role(current_user: dict = Depends(get_current_user)):
     role = (current_user.get("role") or "").upper()
     if role != "ADMIN":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only ADMIN users can perform this action")
     return current_user
-
 
 @router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def create_user(
@@ -53,21 +43,8 @@ def create_user(
 ):
     """
     Create a new user (ADMIN ONLY)
-    
-    Only users with ADMIN role can create new users for the system.
-    Pass X-User-Role: ADMIN header to authorize this action.
-    
-    Request body:
-    - username: Unique username (required)
-    - email: User's email (optional)
-    - full_name: User's full name (optional)
-    - role: User's role - one of: DOCTOR, NURSE, PHARMACIST, LAB_TECHNICIAN, TRIAGE (optional)
-    
-    Required headers:
-    - X-User-Role: ADMIN
     """
     try:
-        # Check if username already exists
         existing_user = db.query(User).filter(User.username == user_data.username).first()
         if existing_user:
             raise HTTPException(
@@ -75,7 +52,6 @@ def create_user(
                 detail="Username already exists"
             )
 
-        # Create new user
         new_user = User(
             user_id=f"USR-{uuid4().hex[:8].upper()}",
             username=user_data.username,
@@ -98,7 +74,6 @@ def create_user(
             detail=f"Error creating user: {str(e)}"
         )
 
-
 @router.get("/", response_model=UserListResponse)
 def list_users(
     skip: int = 0,
@@ -107,9 +82,6 @@ def list_users(
 ):
     """
     List all users with pagination
-    
-    Query parameters:
-    - skip: Number of records to skip (default: 0)
     - limit: Maximum number of records to return (default: 100)
     """
     try:
@@ -125,7 +97,6 @@ def list_users(
             detail=f"Error retrieving users: {str(e)}"
         )
 
-
 @router.get("/{user_id}", response_model=UserResponse)
 def get_user(
     user_id: str,
@@ -133,9 +104,6 @@ def get_user(
 ):
     """
     Get a specific user by user_id
-    
-    Path parameters:
-    - user_id: The unique user identifier (e.g., USR-xxx)
     """
     try:
         user = db.query(User).filter(User.user_id == user_id).first()
@@ -153,7 +121,6 @@ def get_user(
             detail=f"Error retrieving user: {str(e)}"
         )
 
-
 @router.put("/{user_id}", response_model=UserResponse)
 def update_user(
     user_id: str,
@@ -163,21 +130,6 @@ def update_user(
 ):
     """
     Update a user (ADMIN ONLY)
-    
-    Only ADMIN users can modify other users' information.
-    Pass X-User-Role: ADMIN header to authorize this action.
-    
-    Path parameters:
-    - user_id: The unique user identifier
-    
-    Request body:
-    - email: User's email (optional)
-    - full_name: User's full name (optional)
-    - role: User's role (optional)
-    - is_active: Whether user is active (optional)
-    
-    Required headers:
-    - X-User-Role: ADMIN
     """
     try:
         user = db.query(User).filter(User.user_id == user_id).first()
@@ -210,7 +162,6 @@ def update_user(
             detail=f"Error updating user: {str(e)}"
         )
 
-
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
     user_id: str,
@@ -219,15 +170,6 @@ def delete_user(
 ):
     """
     Delete a user (ADMIN ONLY)
-    
-    Only ADMIN users can delete users from the system.
-    Pass X-User-Role: ADMIN header to authorize this action.
-    
-    Path parameters:
-    - user_id: The unique user identifier
-    
-    Required headers:
-    - X-User-Role: ADMIN
     """
     try:
         user = db.query(User).filter(User.user_id == user_id).first()

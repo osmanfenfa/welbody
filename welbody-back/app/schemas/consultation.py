@@ -6,7 +6,6 @@ from typing import Optional
 from datetime import datetime
 from enum import Enum
 
-
 class ConsultationType(str, Enum):
     INITIAL = "initial"
     FOLLOW_UP = "follow_up"
@@ -20,7 +19,6 @@ class ConsultationStatus(str, Enum):
     CLOSED = "closed"
 
 class ConsultationCreateRequest(BaseModel):
-    """Request schema for creating a consultation"""
     chief_complaint: Optional[str] = Field(None, description="Chief complaint")
     history_of_present_illness: Optional[str] = Field(None, description="History of present illness")
     physical_examination: Optional[str] = Field(None, description="Physical examination findings")
@@ -36,7 +34,6 @@ class ConsultationCreateRequest(BaseModel):
     doctor_specialty: Optional[str] = Field(None, description="Doctor's specialty")
 
 class ConsultationUpdateRequest(BaseModel):
-    """Request schema for updating a consultation"""
     chief_complaint: Optional[str] = None
     history_of_present_illness: Optional[str] = None
     physical_examination: Optional[str] = None
@@ -50,7 +47,6 @@ class ConsultationUpdateRequest(BaseModel):
     status: Optional[ConsultationStatus] = None
 
 class ConsultationResponse(BaseModel):
-    """Response schema for consultation data"""
     id: int
     patient_id: str
     doctor_name: str

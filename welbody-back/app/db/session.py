@@ -16,8 +16,7 @@ try:
         print("Database connection successful!")
 except Exception as e:
     print(f"Warning: Database connection failed: {e}")
-    print("Server will continue without active database connection")
-    
+    print("Server will continue without active database connection")  
 
 def get_db():
     """Dependency generator for FastAPI endpoints."""

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from app.core.dependencies import get_db, require_roles
+from app.core.dependencies import get_db, get_hospital_id, require_roles
 from app.core.security import normalize_role
 from app.models.assignment import Assignment, AssignmentStatus, StaffRole
 from app.models.care_activity import ActivityStatus, ActivityType, CareActivity
@@ -38,9 +38,11 @@ def _current_staff_user(db: Session, current_user: dict) -> Optional[User]:
         return None
     return db.query(User).filter(User.user_id == user_id).first()
 
-def _staff_scope_query(db: Session, current_user: dict):
+def _staff_scope_query(db: Session, current_user: dict, hospital_id: Optional[str] = None):
     role = normalize_role(current_user.get("role"))
     query = db.query(Assignment)
+    if hospital_id:
+        query = query.filter(Assignment.hospital_id == hospital_id)
     if role == "ADMIN":
         return query
     if role not in {"NURSE", "SURGEON"}:
@@ -57,17 +59,20 @@ def _staff_scope_query(db: Session, current_user: dict):
         matchers.append(Assignment.staff_name.in_(names))
     return query.filter(Assignment.staff_role == staff_role).filter(or_(*matchers))
 
-def _patient_or_404(db: Session, patient_id: str) -> Patient:
-    patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
+def _patient_or_404(db: Session, patient_id: str, hospital_id: Optional[str] = None) -> Patient:
+    q = db.query(Patient).filter(Patient.patient_id == patient_id)
+    if hospital_id:
+        q = q.filter(Patient.hospital_id == hospital_id)
+    patient = q.first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
     return patient
 
-def _assert_assigned_access(db: Session, current_user: dict, patient_id: str):
+def _assert_assigned_access(db: Session, current_user: dict, patient_id: str, hospital_id: Optional[str] = None):
     role = normalize_role(current_user.get("role"))
     if role == "ADMIN":
         return
-    exists = _staff_scope_query(db, current_user).filter(Assignment.patient_id == patient_id).first()
+    exists = _staff_scope_query(db, current_user, hospital_id).filter(Assignment.patient_id == patient_id).first()
     if not exists:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patient not assigned to you")
 
@@ -92,8 +97,9 @@ def my_assignments(
     limit: int = 50,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("NURSE", "SURGEON", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    query = _staff_scope_query(db, current_user)
+    query = _staff_scope_query(db, current_user, hospital_id)
     if status_filter is not None:
         query = query.filter(Assignment.status == AssignmentStatus(status_filter))
     total = query.count()
@@ -101,16 +107,16 @@ def my_assignments(
 
     rows = []
     for assignment in assignments:
-        patient = db.query(Patient).filter(Patient.patient_id == assignment.patient_id).first()
+        patient = db.query(Patient).filter(Patient.patient_id == assignment.patient_id, Patient.hospital_id == hospital_id).first()
         latest_consultation = (
             db.query(Consultation)
-            .filter(Consultation.patient_id == assignment.patient_id)
+            .filter(Consultation.patient_id == assignment.patient_id, Consultation.hospital_id == hospital_id)
             .order_by(Consultation.consultation_date.desc())
             .first()
         )
         latest_lab = (
             db.query(LabResult)
-            .filter(LabResult.patient_id == assignment.patient_id)
+            .filter(LabResult.patient_id == assignment.patient_id, LabResult.hospital_id == hospital_id)
             .order_by(LabResult.result_date.desc())
             .first()
         )
@@ -144,31 +150,32 @@ def assigned_patient_record(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("NURSE", "SURGEON", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    patient = _patient_or_404(db, patient_id)
-    _assert_assigned_access(db, current_user, patient_id)
+    patient = _patient_or_404(db, patient_id, hospital_id)
+    _assert_assigned_access(db, current_user, patient_id, hospital_id)
 
     triage = (
         db.query(Triage)
-        .filter(Triage.patient_id == patient_id)
+        .filter(Triage.patient_id == patient_id, Triage.hospital_id == hospital_id)
         .order_by(Triage.created_at.desc())
         .first()
     )
     triage_data = _parse_triage(triage.assessment_notes) if triage else {"complaints": None, "triage_notes": None}
     consultations = (
         db.query(Consultation)
-        .filter(Consultation.patient_id == patient_id)
+        .filter(Consultation.patient_id == patient_id, Consultation.hospital_id == hospital_id)
         .order_by(Consultation.consultation_date.desc())
         .all()
     )
     labs = (
         db.query(LabResult)
-        .filter(LabResult.patient_id == patient_id)
+        .filter(LabResult.patient_id == patient_id, LabResult.hospital_id == hospital_id)
         .order_by(LabResult.result_date.desc())
         .all()
     )
     my_assignments = (
-        _staff_scope_query(db, current_user)
+        _staff_scope_query(db, current_user, hospital_id)
         .filter(Assignment.patient_id == patient_id)
         .order_by(Assignment.assigned_date.desc())
         .all()
@@ -236,9 +243,10 @@ def create_care_activity(
     payload: CareActivityCreateRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("NURSE", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    patient = _patient_or_404(db, patient_id)
-    _assert_assigned_access(db, current_user, patient_id)
+    patient = _patient_or_404(db, patient_id, hospital_id)
+    _assert_assigned_access(db, current_user, patient_id, hospital_id)
     db_user = _current_staff_user(db, current_user)
     if not db_user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User profile not found")
@@ -246,7 +254,7 @@ def create_care_activity(
     assignment_id = payload.assignment_id
     if assignment_id is None:
         latest_assignment = (
-            _staff_scope_query(db, current_user)
+            _staff_scope_query(db, current_user, hospital_id)
             .filter(Assignment.patient_id == patient_id)
             .order_by(Assignment.assigned_date.desc())
             .first()
@@ -256,6 +264,7 @@ def create_care_activity(
     activity = CareActivity(
         care_activity_id=f"CAT-{datetime.utcnow().strftime('%Y%m%d')}-{uuid4().hex[:6].upper()}",
         patient_id=patient.patient_id,
+        hospital_id=hospital_id,
         assignment_id=assignment_id,
         staff_name=db_user.full_name or db_user.username,
         staff_role=normalize_role(current_user.get("role")).lower(),
@@ -292,12 +301,13 @@ def list_care_activities(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("NURSE", "SURGEON", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _patient_or_404(db, patient_id)
-    _assert_assigned_access(db, current_user, patient_id)
+    _patient_or_404(db, patient_id, hospital_id)
+    _assert_assigned_access(db, current_user, patient_id, hospital_id)
     activities = (
         db.query(CareActivity)
-        .filter(CareActivity.patient_id == patient_id)
+        .filter(CareActivity.patient_id == patient_id, CareActivity.hospital_id == hospital_id)
         .order_by(CareActivity.created_at.desc())
         .all()
     )

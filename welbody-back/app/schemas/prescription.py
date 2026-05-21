@@ -1,7 +1,6 @@
 """
 Prescription schemas for Pydantic validation
 """
-
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime
@@ -38,7 +37,6 @@ class Route(str, Enum):
     RECTAL = "rectal"
 
 class PrescriptionCreateRequest(BaseModel):
-    """Request schema for creating a prescription"""
     medication_name: str = Field(..., description="Medication name")
     medication_code: Optional[str] = Field(None, description="Medication code")
     drug_generic_name: Optional[str] = Field(None, description="Generic drug name")
@@ -63,7 +61,6 @@ class PrescriptionCreateRequest(BaseModel):
     expiry_date: Optional[datetime] = Field(None, description="Prescription expiry date")
 
 class PrescriptionUpdateRequest(BaseModel):
-    """Request schema for updating a prescription"""
     status: Optional[PrescriptionStatus] = None
     frequency: Optional[Frequency] = None
     custom_frequency: Optional[str] = None
@@ -73,7 +70,6 @@ class PrescriptionUpdateRequest(BaseModel):
     expiry_date: Optional[datetime] = None
 
 class PrescriptionResponse(BaseModel):
-    """Response schema for prescription"""
     id: int
     prescription_id: str
     patient_id: str

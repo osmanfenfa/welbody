@@ -1,9 +1,9 @@
 """
 Prescription model for medication prescriptions
-Implements US-10: Prescribe medications electronically
 """
 
 from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Enum as SQLEnum
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from datetime import datetime
 import enum
@@ -48,9 +48,10 @@ class Prescription(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     prescription_id = Column(String(50), unique=True, index=True, nullable=False)
-    patient_id = Column(String(50), ForeignKey("patients.patient_id"), nullable=False, index=True)
+    patient_id = Column(String(50), ForeignKey("patients.patient_id", ondelete="CASCADE"), nullable=False, index=True)
+    hospital_id = Column(String(50), ForeignKey("hospitals.hospital_id", ondelete="CASCADE"), nullable=True, index=True)
     doctor_name = Column(String(100), nullable=False)
-    doctor_id = Column(String(50), nullable=True)
+    doctor_id = Column(String(50), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True, index=True)
     doctor_specialty = Column(String(100), nullable=True)
     medication_name = Column(String(100), nullable=False)
     medication_code = Column(String(50), nullable=True)
@@ -77,5 +78,8 @@ class Prescription(Base):
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
     
+    patient = relationship("Patient", back_populates="prescriptions")
+    doctor = relationship("User", foreign_keys="[Prescription.doctor_id]")
+
     def __repr__(self):
         return f"<Prescription {self.prescription_id}: {self.medication_name} for {self.patient_id}>"

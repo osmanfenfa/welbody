@@ -1,7 +1,6 @@
 """
 Laboratory schemas for Pydantic validation
 """
-
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime
@@ -20,7 +19,6 @@ class TestPriority(str, Enum):
     EMERGENCY = "emergency"
 
 class LabRequestCreateRequest(BaseModel):
-    """Request schema for creating a lab test request"""
     test_type: str = Field(..., description="Type of test")
     test_description: Optional[str] = Field(None, description="Test description")
     test_code: Optional[str] = Field(None, description="Test code")
@@ -32,7 +30,6 @@ class LabRequestCreateRequest(BaseModel):
     expected_completion_date: Optional[datetime] = Field(None, description="Expected completion date")
 
 class LabRequestUpdateRequest(BaseModel):
-    """Request schema for updating a lab request"""
     priority: Optional[TestPriority] = None
     status: Optional[TestStatus] = None
     clinical_indication: Optional[str] = None
@@ -40,7 +37,6 @@ class LabRequestUpdateRequest(BaseModel):
     expected_completion_date: Optional[datetime] = None
 
 class LabRequestResponse(BaseModel):
-    """Response schema for lab request"""
     id: int
     request_id: str
     patient_id: str
@@ -62,7 +58,6 @@ class LabRequestResponse(BaseModel):
         from_attributes = True
 
 class LabResultCreateRequest(BaseModel):
-    """Request schema for submitting lab results"""
     request_id: str = Field(..., description="Lab request ID")
     result_data: Optional[str] = Field(None, description="Detailed result data")
     result_numeric: Optional[float] = Field(None, description="Numeric result value")
@@ -76,7 +71,6 @@ class LabResultCreateRequest(BaseModel):
     lab_name: Optional[str] = Field(None, description="Laboratory name")
 
 class LabResultResponse(BaseModel):
-    """Response schema for lab result"""
     id: int
     result_id: str
     request_id: str

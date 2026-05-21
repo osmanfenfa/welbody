@@ -1,15 +1,13 @@
 from datetime import datetime
-
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
-
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text, ForeignKey
 from app.db.base import Base
-
 
 class Supply(Base):
     __tablename__ = "supplies"
 
     id = Column(Integer, primary_key=True, index=True)
     supply_id = Column(String(50), unique=True, index=True, nullable=False)
+    hospital_id = Column(String(50), ForeignKey("hospitals.hospital_id", ondelete="CASCADE"), nullable=True, index=True)
     name = Column(String(120), nullable=False, index=True)
     description = Column(Text, nullable=True)
     unit = Column(String(20), nullable=True)

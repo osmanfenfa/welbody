@@ -2,7 +2,6 @@ from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime
 
-
 class CareActivityCreate(BaseModel):
     patient_id: str
     staff_name: Optional[str]
@@ -12,7 +11,6 @@ class CareActivityCreate(BaseModel):
     observations: Optional[str]
     is_pre_operative: Optional[bool] = False
     is_post_operative: Optional[bool] = False
-
 
 class CareActivityResponse(BaseModel):
     care_activity_id: str
@@ -27,7 +25,6 @@ class CareActivityResponse(BaseModel):
 
     class Config:
         from_attributes = True
-
 
 class CareActivityListResponse(BaseModel):
     activities: List[CareActivityResponse]

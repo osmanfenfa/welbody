@@ -1,29 +1,28 @@
 from datetime import datetime
 from typing import Dict, List, Optional
-
 from pydantic import BaseModel, EmailStr, Field
-
 
 class AdminSignupRequest(BaseModel):
     username: str = Field(min_length=3, max_length=100)
     password: str = Field(min_length=6, max_length=128)
     email: Optional[EmailStr] = None
     full_name: Optional[str] = None
-
+    hospital_name: str = Field(min_length=2, max_length=200, description="Name of the hospital / clinic")
 
 class AdminLoginRequest(BaseModel):
     username: str
     password: str
 
-
 class AuthResponse(BaseModel):
     access_token: str
+    refresh_token: Optional[str] = None
     token_type: str = "bearer"
+    expires_in: Optional[int] = None
     user_id: str
     username: str
     role: str
+    hospital_id: Optional[str] = None
     permissions: List[str]
-
 
 class AdminUserCreateRequest(BaseModel):
     username: str = Field(min_length=3, max_length=100)
@@ -33,7 +32,6 @@ class AdminUserCreateRequest(BaseModel):
     full_name: Optional[str] = None
     is_active: bool = True
 
-
 class AdminUserUpdateRequest(BaseModel):
     role: Optional[str] = None
     email: Optional[EmailStr] = None
@@ -41,10 +39,8 @@ class AdminUserUpdateRequest(BaseModel):
     password: Optional[str] = Field(default=None, min_length=6, max_length=128)
     is_active: Optional[bool] = None
 
-
 class RoleAssignmentRequest(BaseModel):
     role: str
-
 
 class AdminUserResponse(BaseModel):
     user_id: str
@@ -52,6 +48,7 @@ class AdminUserResponse(BaseModel):
     role: Optional[str]
     email: Optional[str]
     full_name: Optional[str]
+    department_id: Optional[str] = None
     is_active: bool
     created_at: datetime
     updated_at: datetime
@@ -59,15 +56,12 @@ class AdminUserResponse(BaseModel):
     class Config:
         from_attributes = True
 
-
 class AdminUserListResponse(BaseModel):
     users: List[AdminUserResponse]
     total: int
 
-
 class RolePermissionsResponse(BaseModel):
     roles: Dict[str, List[str]]
-
 
 class AuditLogResponse(BaseModel):
     id: int
@@ -81,7 +75,6 @@ class AuditLogResponse(BaseModel):
 
     class Config:
         from_attributes = True
-
 
 class AuditLogListResponse(BaseModel):
     logs: List[AuditLogResponse]

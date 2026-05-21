@@ -1,8 +1,6 @@
 from datetime import datetime
 from typing import Literal, Optional
-
 from pydantic import BaseModel, Field
-
 
 class SupplyCreate(BaseModel):
     supply_id: Optional[str] = Field(default=None, description="Optional custom supply ID")
@@ -17,7 +15,6 @@ class SupplyCreate(BaseModel):
     location: Optional[str] = None
     notes: Optional[str] = None
 
-
 class SupplyUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
@@ -31,11 +28,9 @@ class SupplyUpdate(BaseModel):
     notes: Optional[str] = None
     is_available: Optional[bool] = None
 
-
 class SupplyStockUpdateRequest(BaseModel):
     quantity: int
     operation: Literal["set", "increment", "decrement"] = "set"
-
 
 class SupplyResponse(BaseModel):
     supply_id: str

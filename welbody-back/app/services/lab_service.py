@@ -1,20 +1,18 @@
 """
 Lab service for managing laboratory tests and results
-Implements US-07: Request laboratory tests
-Implements US-08: Review laboratory results
+Request laboratory tests
+Review laboratory results
 """
-
 from sqlalchemy.orm import Session
 from datetime import datetime
 from app.models.lab import LabRequest, LabResult
 from app.schemas.lab import LabRequestCreateRequest, LabRequestUpdateRequest, LabResultCreateRequest
-
 class LabService:
     """Service for laboratory test management"""
     
     @staticmethod
     def create_lab_request(db: Session, patient_id: str, request_data: LabRequestCreateRequest) -> LabRequest:
-        """Create a new lab test request (US-07)"""
+        """Create a new lab test request"""
         try:
             # Generate request ID similar to patient ID format
             request_id = LabService._generate_request_id(db)
@@ -83,9 +81,8 @@ class LabService:
     
     @staticmethod
     def submit_lab_result(db: Session, patient_id: str, result_data: LabResultCreateRequest) -> LabResult:
-        """Submit lab test results (US-08)"""
+        """Submit lab test results"""
         try:
-            # Get the lab request
             lab_request = db.query(LabRequest).filter(
                 LabRequest.request_id == result_data.request_id
             ).first()
@@ -93,7 +90,6 @@ class LabService:
             if not lab_request:
                 raise ValueError(f"Lab request {result_data.request_id} not found")
             
-            # Generate result ID
             result_id = LabService._generate_result_id(db)
             
             db_result = LabResult(
@@ -166,34 +162,26 @@ class LabService:
         sequence = str(results_today + 1).zfill(4)
         return f"RES-{date_str}-{sequence}"
     
-    # ========== Lab Technician Methods (US-14, US-15, US-16) ==========
-    
+    #Lab Technician Methods
     @staticmethod
-    def get_all_pending_requests(db: Session, skip: int = 0, limit: int = 100) -> tuple[int, list[LabRequest]]:
-        """Get all pending lab requests (US-14)"""
-        total = db.query(LabRequest).filter(
-            LabRequest.status.in_(["requested", "pending"])
-        ).count()
-        requests = db.query(LabRequest).filter(
-            LabRequest.status.in_(["requested", "pending"])
-        ).order_by(
-            LabRequest.priority.asc(),
-            LabRequest.requested_date.asc()
-        ).offset(skip).limit(limit).all()
+    def get_all_pending_requests(db: Session, hospital_id: str, skip: int = 0, limit: int = 100) -> tuple[int, list[LabRequest]]:
+        """Get all pending lab requests for a hospital"""
+        q = db.query(LabRequest).filter(LabRequest.hospital_id == hospital_id, LabRequest.status.in_(["requested", "pending"]))
+        total = q.count()
+        requests = q.order_by(LabRequest.priority.asc(), LabRequest.requested_date.asc()).offset(skip).limit(limit).all()
         return total, requests
-    
+
     @staticmethod
-    def get_in_progress_requests(db: Session, skip: int = 0, limit: int = 100) -> tuple[int, list[LabRequest]]:
-        """Get all in-progress lab requests (US-16)"""
-        total = db.query(LabRequest).filter(LabRequest.status == "in_progress").count()
-        requests = db.query(LabRequest).filter(
-            LabRequest.status == "in_progress"
-        ).order_by(LabRequest.requested_date.asc()).offset(skip).limit(limit).all()
+    def get_in_progress_requests(db: Session, hospital_id: str, skip: int = 0, limit: int = 100) -> tuple[int, list[LabRequest]]:
+        """Get all in-progress lab requests for a hospital"""
+        q = db.query(LabRequest).filter(LabRequest.hospital_id == hospital_id, LabRequest.status == "in_progress")
+        total = q.count()
+        requests = q.order_by(LabRequest.requested_date.asc()).offset(skip).limit(limit).all()
         return total, requests
     
     @staticmethod
     def mark_in_progress(db: Session, request_id: str) -> LabRequest:
-        """Mark a lab request as in progress (US-16)"""
+        """Mark a lab request as in progress"""
         try:
             lab_request = db.query(LabRequest).filter(LabRequest.request_id == request_id).first()
             
@@ -221,7 +209,7 @@ class LabService:
     
     @staticmethod
     def get_requests_by_test_type(db: Session, test_type: str, skip: int = 0, limit: int = 100) -> tuple[int, list[LabRequest]]:
-        """Get requests filtered by test type (US-14)"""
+        """Get requests filtered by test type """
         total = db.query(LabRequest).filter(
             LabRequest.test_type == test_type,
             LabRequest.status.in_(["requested", "pending", "in_progress"])
@@ -237,7 +225,7 @@ class LabService:
     
     @staticmethod
     def get_requests_by_priority(db: Session, priority: str, skip: int = 0, limit: int = 100) -> tuple[int, list[LabRequest]]:
-        """Get requests filtered by priority (US-16)"""
+        """Get requests filtered by priority"""
         total = db.query(LabRequest).filter(
             LabRequest.priority == priority,
             LabRequest.status.in_(["requested", "pending", "in_progress"])
@@ -249,52 +237,30 @@ class LabService:
         return total, requests
     
     @staticmethod
-    def get_workload_summary(db: Session) -> dict:
-        """Get lab technician workload summary (US-16)"""
-        pending_count = db.query(LabRequest).filter(
-            LabRequest.status.in_(["requested", "pending"])
-        ).count()
-        
-        in_progress_count = db.query(LabRequest).filter(
-            LabRequest.status == "in_progress"
-        ).count()
-        
-        completed_today = db.query(LabResult).filter(
-            LabResult.completed_date >= datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        ).count()
-        
-        # Get requests by priority
-        emergency = db.query(LabRequest).filter(
-            LabRequest.priority == "emergency",
-            LabRequest.status.in_(["requested", "pending", "in_progress"])
-        ).count()
-        
-        urgent = db.query(LabRequest).filter(
-            LabRequest.priority == "urgent",
-            LabRequest.status.in_(["requested", "pending", "in_progress"])
-        ).count()
-        
-        routine = db.query(LabRequest).filter(
-            LabRequest.priority == "routine",
-            LabRequest.status.in_(["requested", "pending", "in_progress"])
-        ).count()
-        
+    def get_workload_summary(db: Session, hospital_id: str) -> dict:
+        """Get lab technician workload summary for a hospital"""
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        hq = {"hospital_id": hospital_id}
+        active = ["requested", "pending", "in_progress"]
+
+        def cnt(model, *filters):
+            return db.query(model).filter(model.hospital_id == hospital_id, *filters).count()
+
         return {
-            "pending_requests": pending_count,
-            "in_progress_requests": in_progress_count,
-            "completed_today": completed_today,
+            "pending_requests":    cnt(LabRequest, LabRequest.status.in_(["requested", "pending"])),
+            "in_progress_requests": cnt(LabRequest, LabRequest.status == "in_progress"),
+            "completed_today":     cnt(LabResult, LabResult.completed_date >= today),
             "by_priority": {
-                "emergency": emergency,
-                "urgent": urgent,
-                "routine": routine
-            }
+                "emergency": cnt(LabRequest, LabRequest.priority == "emergency", LabRequest.status.in_(active)),
+                "urgent":    cnt(LabRequest, LabRequest.priority == "urgent",    LabRequest.status.in_(active)),
+                "routine":   cnt(LabRequest, LabRequest.priority == "routine",   LabRequest.status.in_(active)),
+            },
         }
 
     @staticmethod
-    def get_completed_requests(db: Session, skip: int = 0, limit: int = 100) -> tuple[int, list[LabRequest]]:
-        """Get all completed lab requests (US-16)"""
-        total = db.query(LabRequest).filter(LabRequest.status == "completed").count()
-        requests = db.query(LabRequest).filter(
-            LabRequest.status == "completed"
-        ).order_by(LabRequest.updated_at.desc()).offset(skip).limit(limit).all()
+    def get_completed_requests(db: Session, hospital_id: str, skip: int = 0, limit: int = 100) -> tuple[int, list[LabRequest]]:
+        """Get all completed lab requests for a hospital"""
+        q = db.query(LabRequest).filter(LabRequest.hospital_id == hospital_id, LabRequest.status == "completed")
+        total = q.count()
+        requests = q.order_by(LabRequest.updated_at.desc()).offset(skip).limit(limit).all()
         return total, requests

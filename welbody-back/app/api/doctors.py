@@ -1,13 +1,11 @@
 import json
 from datetime import datetime
 from typing import List, Literal, Optional
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-
-from app.core.dependencies import get_db, require_roles
+from app.core.dependencies import get_db, get_hospital_id, require_roles
 from app.models.assignment import Assignment, AssignmentStatus, StaffRole
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.lab import LabRequest, LabResult, TestStatus
@@ -21,7 +19,6 @@ from app.schemas.prescription import PrescriptionCreateRequest, PrescriptionResp
 
 router = APIRouter(prefix="/doctor", tags=["doctor"])
 
-
 class AssignmentCreateRequest(BaseModel):
     staff_name: str
     staff_role: Literal["nurse", "surgeon"]
@@ -32,7 +29,6 @@ class AssignmentCreateRequest(BaseModel):
     special_notes: Optional[str] = None
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
-
 
 class AssignmentResponse(BaseModel):
     assignment_id: str
@@ -53,7 +49,6 @@ class AssignmentResponse(BaseModel):
     class Config:
         from_attributes = True
 
-
 def _generate_id(db: Session, field, prefix: str) -> str:
     day_prefix = datetime.utcnow().strftime("%Y%m%d")
     latest = (
@@ -70,13 +65,11 @@ def _generate_id(db: Session, field, prefix: str) -> str:
             next_number = 1
     return f"{prefix}-{day_prefix}-{str(next_number).zfill(4)}"
 
-
 def _doctor_profile(db: Session, current_user: dict) -> tuple[str, Optional[str], Optional[str]]:
     db_user = db.query(User).filter(User.user_id == current_user.get("user_id")).first()
     if not db_user:
         return current_user.get("user_id") or "Unknown Doctor", None, None
     return db_user.full_name or db_user.username, None, db_user.user_id
-
 
 def _parse_triage(record: Optional[Triage]) -> Optional[dict]:
     if not record:
@@ -107,7 +100,6 @@ def _parse_triage(record: Optional[Triage]) -> Optional[dict]:
         "created_at": record.created_at,
     }
 
-
 def _latest_triage(db: Session, patient_id: str) -> Optional[Triage]:
     return (
         db.query(Triage)
@@ -116,13 +108,11 @@ def _latest_triage(db: Session, patient_id: str) -> Optional[Triage]:
         .first()
     )
 
-
-def _get_patient_or_404(db: Session, patient_id: str) -> Patient:
-    patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
+def _get_patient_or_404(db: Session, patient_id: str, hospital_id: str) -> Patient:
+    patient = db.query(Patient).filter(Patient.patient_id == patient_id, Patient.hospital_id == hospital_id).first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
     return patient
-
 
 @router.get("/patients")
 def list_registered_patients(
@@ -131,8 +121,9 @@ def list_registered_patients(
     limit: int = 50,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    query = db.query(Patient)
+    query = db.query(Patient).filter(Patient.hospital_id == hospital_id)
     if q:
         pattern = f"%{q.strip()}%"
         query = query.filter(
@@ -163,14 +154,14 @@ def list_registered_patients(
         )
     return {"total": total, "patients": rows}
 
-
 @router.get("/patients/{patient_id}")
 def get_patient_record(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    patient = _get_patient_or_404(db, patient_id)
+    patient = _get_patient_or_404(db, patient_id, hospital_id)
     return {
         "patient_id": patient.patient_id,
         "first_name": patient.first_name,
@@ -183,18 +174,19 @@ def get_patient_record(
         "latest_triage": _parse_triage(_latest_triage(db, patient.patient_id)),
     }
 
-
 @router.post("/patients/{patient_id}/consultations", response_model=ConsultationResponse, status_code=status.HTTP_201_CREATED)
 def create_consultation(
     patient_id: str,
     payload: ConsultationCreateRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id)
+    _get_patient_or_404(db, patient_id, hospital_id)
     doctor_name, doctor_specialty, _ = _doctor_profile(db, current_user)
     consultation = Consultation(
         patient_id=patient_id,
+        hospital_id=hospital_id,
         doctor_name=doctor_name,
         doctor_specialty=payload.doctor_specialty or doctor_specialty,
         consultation_type=payload.consultation_type,
@@ -215,21 +207,20 @@ def create_consultation(
     db.refresh(consultation)
     return consultation
 
-
 @router.get("/patients/{patient_id}/consultations", response_model=List[ConsultationResponse])
 def list_consultations(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id)
+    _get_patient_or_404(db, patient_id, hospital_id)
     return (
         db.query(Consultation)
-        .filter(Consultation.patient_id == patient_id)
+        .filter(Consultation.patient_id == patient_id, Consultation.hospital_id == hospital_id)
         .order_by(Consultation.consultation_date.desc())
         .all()
     )
-
 
 @router.post("/patients/{patient_id}/lab-requests", response_model=LabRequestResponse, status_code=status.HTTP_201_CREATED)
 def request_lab_test(
@@ -237,12 +228,14 @@ def request_lab_test(
     payload: LabRequestCreateRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id)
+    _get_patient_or_404(db, patient_id, hospital_id)
     doctor_name, doctor_specialty, _ = _doctor_profile(db, current_user)
     lab_request = LabRequest(
         request_id=_generate_id(db, LabRequest.request_id, "LAB"),
         patient_id=patient_id,
+        hospital_id=hospital_id,
         doctor_name=doctor_name,
         doctor_specialty=payload.doctor_specialty or doctor_specialty,
         test_type=payload.test_type,
@@ -259,36 +252,35 @@ def request_lab_test(
     db.refresh(lab_request)
     return lab_request
 
-
 @router.get("/patients/{patient_id}/lab-requests", response_model=List[LabRequestResponse])
 def list_patient_lab_requests(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id)
+    _get_patient_or_404(db, patient_id, hospital_id)
     return (
         db.query(LabRequest)
-        .filter(LabRequest.patient_id == patient_id)
+        .filter(LabRequest.patient_id == patient_id, LabRequest.hospital_id == hospital_id)
         .order_by(LabRequest.requested_date.desc())
         .all()
     )
-
 
 @router.get("/patients/{patient_id}/lab-results", response_model=List[LabResultResponse])
 def list_lab_results(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id)
+    _get_patient_or_404(db, patient_id, hospital_id)
     return (
         db.query(LabResult)
-        .filter(LabResult.patient_id == patient_id)
+        .filter(LabResult.patient_id == patient_id, LabResult.hospital_id == hospital_id)
         .order_by(LabResult.result_date.desc())
         .all()
     )
-
 
 @router.post("/patients/{patient_id}/assignments", response_model=AssignmentResponse, status_code=status.HTTP_201_CREATED)
 def assign_staff_to_patient(
@@ -296,12 +288,14 @@ def assign_staff_to_patient(
     payload: AssignmentCreateRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id)
+    _get_patient_or_404(db, patient_id, hospital_id)
     doctor_name, _, _ = _doctor_profile(db, current_user)
     assignment = Assignment(
         assignment_id=_generate_id(db, Assignment.assignment_id, "ASN"),
         patient_id=patient_id,
+        hospital_id=hospital_id,
         staff_name=payload.staff_name,
         staff_id=payload.staff_id,
         staff_role=StaffRole(payload.staff_role),
@@ -319,21 +313,20 @@ def assign_staff_to_patient(
     db.refresh(assignment)
     return assignment
 
-
 @router.get("/patients/{patient_id}/assignments", response_model=List[AssignmentResponse])
 def list_assignments(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id)
+    _get_patient_or_404(db, patient_id, hospital_id)
     return (
         db.query(Assignment)
-        .filter(Assignment.patient_id == patient_id)
+        .filter(Assignment.patient_id == patient_id, Assignment.hospital_id == hospital_id)
         .order_by(Assignment.assigned_date.desc())
         .all()
     )
-
 
 @router.post("/patients/{patient_id}/prescriptions", response_model=PrescriptionResponse, status_code=status.HTTP_201_CREATED)
 def create_prescription(
@@ -341,12 +334,14 @@ def create_prescription(
     payload: PrescriptionCreateRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id)
+    _get_patient_or_404(db, patient_id, hospital_id)
     doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
     prescription = Prescription(
         prescription_id=_generate_id(db, Prescription.prescription_id, "PRX"),
         patient_id=patient_id,
+        hospital_id=hospital_id,
         doctor_name=doctor_name,
         doctor_id=doctor_id,
         doctor_specialty=payload.doctor_specialty or doctor_specialty,
@@ -376,17 +371,17 @@ def create_prescription(
     db.refresh(prescription)
     return prescription
 
-
 @router.get("/patients/{patient_id}/prescriptions", response_model=List[PrescriptionResponse])
 def list_prescriptions(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id)
+    _get_patient_or_404(db, patient_id, hospital_id)
     return (
         db.query(Prescription)
-        .filter(Prescription.patient_id == patient_id)
+        .filter(Prescription.patient_id == patient_id, Prescription.hospital_id == hospital_id)
         .order_by(Prescription.prescribed_date.desc())
         .all()
     )

@@ -1,21 +1,27 @@
+from app.models.hospital import Hospital           # must be first — all tenanted models FK into it
+from app.models.department import Department
+from app.models.user import User
+from app.models.patient import Patient
 from app.models.assignment import Assignment
+from app.models.appointment import Appointment
 from app.models.audit import AuditLog
 from app.models.care_activity import CareActivity
 from app.models.consultation import Consultation
 from app.models.drug import Drug
 from app.models.lab import LabRequest, LabResult
-from app.models.patient import Patient
 from app.models.prescription import Prescription
 from app.models.supply import Supply
 from app.models.triage import Triage
-from app.models.user import User
 
 __all__ = [
+    "Appointment",
     "Assignment",
     "AuditLog",
     "CareActivity",
     "Consultation",
+    "Department",
     "Drug",
+    "Hospital",
     "LabRequest",
     "LabResult",
     "Patient",

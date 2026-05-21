@@ -1,9 +1,9 @@
 from typing import Dict, List, Set
 
-
 SYSTEM_ROLES: Set[str] = {
     "ADMIN",
     "DOCTOR",
+    "ATTENDING_DOCTOR",
     "NURSE",
     "SURGEON",
     "TRIAGE",
@@ -13,6 +13,7 @@ SYSTEM_ROLES: Set[str] = {
 
 STAFF_ROLES: Set[str] = {
     "DOCTOR",
+    "ATTENDING_DOCTOR",
     "NURSE",
     "SURGEON",
     "TRIAGE",
@@ -41,12 +42,36 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
         "lab.result.read",
         "assignment.create",
         "prescription.create",
+        "prescription.administer",
+        "careplan.read",
+    ],
+    "ATTENDING_DOCTOR": [
+        "patient.read",
+        "consultation.read",
+        "lab.result.read",
+        "prescription.read",
+        "prescription.administer",
+        "care_activity.create",
+        "care_activity.read",
+        "careplan.read",
     ],
     "NURSE": [
         "patient.read.assigned",
         "care_activity.create",
         "care_activity.read",
         "care_activity.update",
+        "prescription.read",
+        "prescription.administer",
+        "careplan.read",
+    ],
+    "PHARMACIST": [
+        "prescription.read",
+        "prescription.dispense",
+        "prescription.administer",
+        "inventory.drug.read",
+        "inventory.drug.update_stock",
+        "medication.list.print",
+        "careplan.read",
     ],
     "SURGEON": [
         "patient.read.assigned",
@@ -77,10 +102,8 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
     ],
 }
 
-
 def normalize_role(role: str | None) -> str:
     return (role or "").strip().upper().replace("-", "_")
-
 
 def is_valid_role(role: str | None) -> bool:
     return normalize_role(role) in SYSTEM_ROLES

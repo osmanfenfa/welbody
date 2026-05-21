@@ -1,7 +1,7 @@
-from sqlalchemy import Column, String, Integer, DateTime, Boolean
+from sqlalchemy import Column, String, Integer, DateTime, Boolean, ForeignKey, Index
+from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.db.base import Base
-
 
 class User(Base):
     __tablename__ = "users"
@@ -13,10 +13,13 @@ class User(Base):
     email = Column(String(200), nullable=True)
     full_name = Column(String(200), nullable=True)
     role = Column(String(100), nullable=True)
+    hospital_id = Column(String(50), ForeignKey("hospitals.hospital_id", ondelete="CASCADE"), nullable=True, index=True)
+    department_id = Column(String(50), ForeignKey("departments.department_id", ondelete="SET NULL"), nullable=True, index=True)
     is_active = Column(Boolean, default=True, nullable=False)
-
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    department = relationship("Department", back_populates="staff", foreign_keys=[department_id])
 
     def __repr__(self):
         return f"<User {self.user_id} {self.username}>"

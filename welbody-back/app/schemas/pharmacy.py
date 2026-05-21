@@ -1,8 +1,6 @@
 from datetime import datetime
 from typing import Literal, Optional
-
 from pydantic import BaseModel, Field
-
 
 class DrugCreate(BaseModel):
     drug_id: Optional[str] = Field(default=None, description="Optional custom drug ID")
@@ -20,7 +18,6 @@ class DrugCreate(BaseModel):
     location: Optional[str] = None
     notes: Optional[str] = None
 
-
 class DrugUpdate(BaseModel):
     name: Optional[str] = None
     generic_name: Optional[str] = None
@@ -37,15 +34,12 @@ class DrugUpdate(BaseModel):
     notes: Optional[str] = None
     is_available: Optional[bool] = None
 
-
 class StockUpdateRequest(BaseModel):
     quantity: int
     operation: Literal["set", "increment", "decrement"] = "set"
 
-
 class AvailabilityUpdateRequest(BaseModel):
     is_available: bool
-
 
 class DrugResponse(BaseModel):
     drug_id: str

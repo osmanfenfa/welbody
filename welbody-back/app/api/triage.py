@@ -1,11 +1,9 @@
 import json
 from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-
-from app.core.dependencies import get_db, require_roles
+from app.core.dependencies import get_db, get_hospital_id, require_roles
 from app.models.patient import Patient
 from app.models.triage import Triage
 from app.models.user import User
@@ -16,18 +14,17 @@ from app.schemas.triage import (
     PatientRegistrationResponse,
     PatientUpdateRequest,
     TriageDataResponse,
+    PatientDemography,
 )
 from app.utils.id_generator import generate_patient_id, generate_triage_id
 from app.utils.pdf_generator import generate_patient_id_card_pdf
 
 router = APIRouter(prefix="/triage", tags=["triage"])
 
-
 def _serialize_vital_signs(vital_signs: Optional[dict]) -> Optional[str]:
     if vital_signs is None:
         return None
     return json.dumps(vital_signs)
-
 
 def _parse_vital_signs(raw: Optional[str]) -> Optional[dict]:
     if not raw:
@@ -38,7 +35,6 @@ def _parse_vital_signs(raw: Optional[str]) -> Optional[dict]:
     except Exception:
         return {"value": raw}
 
-
 def _serialize_assessment(complaints: Optional[str], triage_notes: Optional[str]) -> Optional[str]:
     payload = {}
     if complaints is not None:
@@ -48,7 +44,6 @@ def _serialize_assessment(complaints: Optional[str], triage_notes: Optional[str]
     if not payload:
         return None
     return json.dumps(payload)
-
 
 def _parse_assessment(raw: Optional[str]) -> tuple[Optional[str], Optional[str]]:
     if not raw:
@@ -61,7 +56,6 @@ def _parse_assessment(raw: Optional[str]) -> tuple[Optional[str], Optional[str]]
         pass
     return None, raw
 
-
 def _resolve_officer_name(db: Session, current_user: dict, requested_name: Optional[str]) -> Optional[str]:
     if requested_name:
         return requested_name
@@ -73,7 +67,6 @@ def _resolve_officer_name(db: Session, current_user: dict, requested_name: Optio
         return None
     return db_user.full_name or db_user.username
 
-
 def _latest_triage(db: Session, patient_id: str) -> Optional[Triage]:
     return (
         db.query(Triage)
@@ -81,7 +74,6 @@ def _latest_triage(db: Session, patient_id: str) -> Optional[Triage]:
         .order_by(Triage.created_at.desc())
         .first()
     )
-
 
 def _triage_to_response(record: Optional[Triage]) -> Optional[TriageDataResponse]:
     if not record:
@@ -96,7 +88,6 @@ def _triage_to_response(record: Optional[Triage]) -> Optional[TriageDataResponse
         triage_notes=triage_notes,
         created_at=record.created_at,
     )
-
 
 def _patient_to_response(patient: Patient, latest: Optional[Triage]) -> PatientRecordResponse:
     return PatientRecordResponse(
@@ -113,12 +104,26 @@ def _patient_to_response(patient: Patient, latest: Optional[Triage]) -> PatientR
         latest_triage=_triage_to_response(latest),
     )
 
+def _patient_to_demography(patient: Patient, latest: Optional[Triage]) -> PatientDemography:
+    return PatientDemography(
+        patient_id=patient.patient_id,
+        first_name=patient.first_name,
+        last_name=patient.last_name,
+        gender=patient.gender,
+        phone=patient.phone,
+        address=patient.address,
+        patient_notes=patient.notes,
+        created_at=patient.created_at,
+        updated_at=patient.updated_at,
+        latest_triage=_triage_to_response(latest),
+    )
 
 @router.post("/patients/register", response_model=PatientRegistrationResponse, status_code=status.HTTP_201_CREATED)
 def register_patient(
     payload: PatientRegistrationRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("TRIAGE", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
     patient = Patient(
         patient_id=generate_patient_id(db),
@@ -128,11 +133,14 @@ def register_patient(
         gender=payload.gender,
         phone=payload.phone,
         address=payload.address,
-        notes=payload.patient_notes,
+        allergies=payload.allergies,
+        notes=payload.patient_notes or payload.notes,
+        hospital_id=hospital_id,
     )
     triage_record = Triage(
         triage_id=generate_triage_id(db),
         patient_id=patient.patient_id,
+        hospital_id=hospital_id,
         nurse_name=_resolve_officer_name(db, current_user, payload.officer_name),
         priority=payload.priority,
         vital_signs=_serialize_vital_signs(payload.vital_signs),
@@ -152,7 +160,6 @@ def register_patient(
     response["id_card_url"] = f"/triage/patients/{patient.patient_id}/id-card"
     return response
 
-
 @router.get("/patients", response_model=PatientListResponse)
 def list_patients(
     q: Optional[str] = None,
@@ -160,8 +167,9 @@ def list_patients(
     limit: int = 50,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("TRIAGE", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    query = db.query(Patient)
+    query = db.query(Patient).filter(Patient.hospital_id == hospital_id)
     if q:
         pattern = f"%{q.strip()}%"
         query = query.filter(
@@ -177,18 +185,17 @@ def list_patients(
     patients = [_patient_to_response(record, _latest_triage(db, record.patient_id)) for record in records]
     return {"total": total, "patients": patients}
 
-
 @router.get("/patients/{patient_id}", response_model=PatientRecordResponse)
 def get_patient(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("TRIAGE", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
+    patient = db.query(Patient).filter(Patient.patient_id == patient_id, Patient.hospital_id == hospital_id).first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
     return _patient_to_response(patient, _latest_triage(db, patient_id))
-
 
 @router.put("/patients/{patient_id}", response_model=PatientRecordResponse)
 def update_patient(
@@ -196,8 +203,9 @@ def update_patient(
     payload: PatientUpdateRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_roles("TRIAGE", "ADMIN")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
+    patient = db.query(Patient).filter(Patient.patient_id == patient_id, Patient.hospital_id == hospital_id).first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
@@ -234,7 +242,6 @@ def update_patient(
 
     latest = new_triage_record or _latest_triage(db, patient.patient_id)
     return _patient_to_response(patient, latest)
-
 
 @router.get("/patients/{patient_id}/id-card")
 def print_patient_card(

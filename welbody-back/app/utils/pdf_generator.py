@@ -1,9 +1,7 @@
 from io import BytesIO
 from typing import Optional
-
 from reportlab.lib.units import inch
 from reportlab.pdfgen import canvas
-
 
 def generate_patient_id_card_pdf(
     patient_id: str,
@@ -23,12 +21,10 @@ def generate_patient_id_card_pdf(
     card.drawString(10, 93, f"Gender: {gender or 'N/A'}")
     card.drawString(10, 77, f"DOB: {date_of_birth or 'N/A'}")
     card.drawString(10, 61, f"Triage Priority: {priority or 'N/A'}")
-
     card.showPage()
     card.save()
     buffer.seek(0)
     return buffer.getvalue()
-
 
 def generate_medication_list_pdf(patient_id: str, patient_name: Optional[str], medications: list[dict]) -> bytes:
     buffer = BytesIO()

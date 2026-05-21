@@ -1,9 +1,8 @@
 """
 Laboratory models for test requests and results
-Implements US-07: Electronically request laboratory tests
-Implements US-08: Review laboratory results
 """
 from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Enum as SQLEnum, Float
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from datetime import datetime
 import enum
@@ -29,8 +28,10 @@ class LabRequest(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     request_id = Column(String(50), unique=True, index=True, nullable=False)
-    patient_id = Column(String(50), ForeignKey("patients.patient_id"), nullable=False, index=True)
+    patient_id = Column(String(50), ForeignKey("patients.patient_id", ondelete="CASCADE"), nullable=False, index=True)
+    hospital_id = Column(String(50), ForeignKey("hospitals.hospital_id", ondelete="CASCADE"), nullable=True, index=True)
     doctor_name = Column(String(100), nullable=False)
+    doctor_id = Column(String(50), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True, index=True)
     doctor_specialty = Column(String(100), nullable=True)
     test_type = Column(String(100), nullable=False)  
     test_description = Column(Text, nullable=True)
@@ -39,13 +40,15 @@ class LabRequest(Base):
     status = Column(SQLEnum(TestStatus), default=TestStatus.REQUESTED)
     clinical_indication = Column(Text, nullable=True)
     relevant_patient_history = Column(Text, nullable=True)
-    
-    # Timestamps
     requested_date = Column(DateTime, server_default=func.now(), nullable=False)
     expected_completion_date = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
     
+    patient = relationship("Patient", back_populates="lab_requests")
+    doctor = relationship("User", foreign_keys="[LabRequest.doctor_id]")
+    result = relationship("LabResult", back_populates="request", uselist=False, cascade="all, delete-orphan")
+
     def __repr__(self):
         return f"<LabRequest {self.request_id}: {self.test_type}>"
 
@@ -55,9 +58,11 @@ class LabResult(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     result_id = Column(String(50), unique=True, index=True, nullable=False)
-    request_id = Column(String(50), ForeignKey("lab_requests.request_id"), nullable=False, index=True)
-    patient_id = Column(String(50), ForeignKey("patients.patient_id"), nullable=False, index=True)
+    request_id = Column(String(50), ForeignKey("lab_requests.request_id", ondelete="CASCADE"), nullable=False, index=True)
+    patient_id = Column(String(50), ForeignKey("patients.patient_id", ondelete="CASCADE"), nullable=False, index=True)
+    hospital_id = Column(String(50), ForeignKey("hospitals.hospital_id", ondelete="CASCADE"), nullable=True, index=True)
     technician_name = Column(String(100), nullable=True)
+    technician_id = Column(String(50), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True, index=True)
     lab_name = Column(String(100), nullable=True)
     test_type = Column(String(100), nullable=False)
     result_status = Column(SQLEnum(TestStatus), default=TestStatus.COMPLETED)
@@ -69,12 +74,14 @@ class LabResult(Base):
     interpretation = Column(Text, nullable=True)
     abnormal_flag = Column(String(20), nullable=True)  # Normal, Abnormal, Critical
     comments = Column(Text, nullable=True)
-    
-    # Timestamps
     result_date = Column(DateTime, server_default=func.now(), nullable=False)
     completed_date = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
     
+    patient = relationship("Patient", back_populates="lab_results")
+    request = relationship("LabRequest", back_populates="result")
+    technician = relationship("User", foreign_keys="[LabResult.technician_id]")
+
     def __repr__(self):
         return f"<LabResult {self.result_id}: {self.test_type}>"

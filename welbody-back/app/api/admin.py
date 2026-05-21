@@ -1,11 +1,10 @@
 from uuid import uuid4
 from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-
-from app.core.dependencies import get_db, require_admin
+from app.core.dependencies import get_db, get_hospital_id, require_admin
 from app.core.security import ROLE_PERMISSIONS, STAFF_ROLES, SYSTEM_ROLES, normalize_role
+from app.models.hospital import Hospital
 from app.models.user import User
 from app.schemas.admin import (
     AdminLoginRequest,
@@ -19,8 +18,9 @@ from app.schemas.admin import (
     RoleAssignmentRequest,
     RolePermissionsResponse,
 )
+from app.core.config import settings
 from app.services.audit_service import AuditService
-from app.utils.auth_utils import encode_token, hash_password, verify_password
+from app.utils.auth_utils import create_refresh_token, encode_token, hash_password, verify_password
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -47,22 +47,37 @@ def _validate_staff_role(role: str) -> str:
     return normalized
 
 
+def _token_response(user: User, hospital_id: str) -> dict:
+    token = encode_token(user.user_id, user.role or "ADMIN", username=user.username, hospital_id=hospital_id)
+    return {
+        "access_token": token,
+        "refresh_token": create_refresh_token(user.user_id),
+        "token_type": "bearer",
+        "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "user_id": user.user_id,
+        "username": user.username,
+        "role": user.role,
+        "hospital_id": hospital_id,
+        "permissions": _permissions_for_role(user.role),
+    }
+
+
 @router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def admin_signup(payload: AdminSignupRequest, db: Session = Depends(get_db)):
-    existing_username = db.query(User).filter(User.username == payload.username).first()
-    if existing_username:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Username already exists",
-        )
+    """
+    Register a new hospital + admin account.
+    Each hospital gets its own isolated data space.
+    """
+    if db.query(User).filter(User.username == payload.username).first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
 
-    existing_admin = db.query(User).filter(User.role.ilike("ADMIN")).first()
-    if existing_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin signup is closed. Use an existing admin account.",
-        )
-
+    hospital_id = f"HOSP-{uuid4().hex[:8].upper()}"
+    hospital = Hospital(
+        hospital_id=hospital_id,
+        name=payload.hospital_name,
+        email=payload.email,
+        is_active=True,
+    )
     new_admin = User(
         user_id=f"USR-{uuid4().hex[:8].upper()}",
         username=payload.username,
@@ -70,30 +85,21 @@ def admin_signup(payload: AdminSignupRequest, db: Session = Depends(get_db)):
         email=payload.email,
         full_name=payload.full_name,
         role="ADMIN",
+        hospital_id=hospital_id,
         is_active=True,
     )
+    db.add(hospital)
     db.add(new_admin)
     db.commit()
     db.refresh(new_admin)
 
-    token = encode_token(new_admin.user_id, "ADMIN")
     AuditService.log_event(
-        db=db,
-        event_type="ADMIN_SIGNUP",
-        user_id=new_admin.user_id,
-        username=new_admin.username,
-        endpoint="/admin/signup",
-        method="POST",
-        details="Initial admin account created",
+        db=db, event_type="ADMIN_SIGNUP",
+        user_id=new_admin.user_id, username=new_admin.username,
+        endpoint="/admin/signup", method="POST",
+        details=f"Admin signup for hospital {hospital_id} ({payload.hospital_name})",
     )
-    return {
-        "access_token": token,
-        "token_type": "bearer",
-        "user_id": new_admin.user_id,
-        "username": new_admin.username,
-        "role": "ADMIN",
-        "permissions": _permissions_for_role("ADMIN"),
-    }
+    return _token_response(new_admin, hospital_id)
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -101,28 +107,17 @@ def admin_login(payload: AdminLoginRequest, db: Session = Depends(get_db)):
     admin = db.query(User).filter(User.username == payload.username).first()
     if not admin or normalize_role(admin.role) != "ADMIN" or not admin.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-
     if not verify_password(payload.password, admin.hashed_password or ""):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
-    token = encode_token(admin.user_id, "ADMIN")
+    hospital_id = admin.hospital_id or ""
     AuditService.log_event(
-        db=db,
-        event_type="ADMIN_LOGIN",
-        user_id=admin.user_id,
-        username=admin.username,
-        endpoint="/admin/login",
-        method="POST",
-        details="Admin logged in",
+        db=db, event_type="ADMIN_LOGIN",
+        user_id=admin.user_id, username=admin.username,
+        endpoint="/admin/login", method="POST",
+        details=f"Admin login for hospital {hospital_id}",
     )
-    return {
-        "access_token": token,
-        "token_type": "bearer",
-        "user_id": admin.user_id,
-        "username": admin.username,
-        "role": "ADMIN",
-        "permissions": _permissions_for_role("ADMIN"),
-    }
+    return _token_response(admin, hospital_id)
 
 
 @router.get("/roles/permissions", response_model=RolePermissionsResponse)
@@ -137,8 +132,9 @@ def list_users(
     role: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    query = db.query(User)
+    query = db.query(User).filter(User.hospital_id == hospital_id)
     if role:
         normalized_role = normalize_role(role)
         if normalized_role not in SYSTEM_ROLES:
@@ -154,10 +150,10 @@ def create_staff_user(
     payload: AdminUserCreateRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    existing_username = db.query(User).filter(User.username == payload.username).first()
-    if existing_username:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already exists")
+    if db.query(User).filter(User.username == payload.username).first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
 
     role = _validate_staff_role(payload.role)
     new_user = User(
@@ -167,6 +163,7 @@ def create_staff_user(
         role=role,
         email=payload.email,
         full_name=payload.full_name,
+        hospital_id=hospital_id,
         is_active=payload.is_active,
     )
     db.add(new_user)
@@ -175,13 +172,10 @@ def create_staff_user(
 
     admin_username = _resolve_username(db, current_user.get("user_id"))
     AuditService.log_event(
-        db=db,
-        event_type="USER_CREATED",
-        user_id=current_user.get("user_id"),
-        username=admin_username,
-        endpoint="/admin/users",
-        method="POST",
-        details=f"Created user {new_user.user_id} with role {role}",
+        db=db, event_type="USER_CREATED",
+        user_id=current_user.get("user_id"), username=admin_username,
+        endpoint="/admin/users", method="POST",
+        details=f"Created user {new_user.user_id} role={role} hospital={hospital_id}",
     )
     return new_user
 
@@ -191,8 +185,9 @@ def get_user(
     user_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    user = db.query(User).filter(User.user_id == user_id).first()
+    user = db.query(User).filter(User.user_id == user_id, User.hospital_id == hospital_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     return user
@@ -204,8 +199,9 @@ def update_user(
     payload: AdminUserUpdateRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    user = db.query(User).filter(User.user_id == user_id).first()
+    user = db.query(User).filter(User.user_id == user_id, User.hospital_id == hospital_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
@@ -223,14 +219,10 @@ def update_user(
     db.commit()
     db.refresh(user)
 
-    admin_username = _resolve_username(db, current_user.get("user_id"))
     AuditService.log_event(
-        db=db,
-        event_type="USER_UPDATED",
-        user_id=current_user.get("user_id"),
-        username=admin_username,
-        endpoint=f"/admin/users/{user_id}",
-        method="PUT",
+        db=db, event_type="USER_UPDATED",
+        user_id=current_user.get("user_id"), username=_resolve_username(db, current_user.get("user_id")),
+        endpoint=f"/admin/users/{user_id}", method="PUT",
         details=f"Updated user {user.user_id}",
     )
     return user
@@ -242,8 +234,9 @@ def assign_role(
     payload: RoleAssignmentRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    user = db.query(User).filter(User.user_id == user_id).first()
+    user = db.query(User).filter(User.user_id == user_id, User.hospital_id == hospital_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
@@ -252,14 +245,10 @@ def assign_role(
     db.commit()
     db.refresh(user)
 
-    admin_username = _resolve_username(db, current_user.get("user_id"))
     AuditService.log_event(
-        db=db,
-        event_type="USER_ROLE_UPDATED",
-        user_id=current_user.get("user_id"),
-        username=admin_username,
-        endpoint=f"/admin/users/{user_id}/role",
-        method="PUT",
+        db=db, event_type="USER_ROLE_UPDATED",
+        user_id=current_user.get("user_id"), username=_resolve_username(db, current_user.get("user_id")),
+        endpoint=f"/admin/users/{user_id}/role", method="PUT",
         details=f"Assigned role {new_role} to {user.user_id}",
     )
     return user
@@ -270,26 +259,23 @@ def delete_user(
     user_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
+    hospital_id: str = Depends(get_hospital_id),
 ):
     if current_user.get("user_id") == user_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot delete your own account")
 
-    user = db.query(User).filter(User.user_id == user_id).first()
+    user = db.query(User).filter(User.user_id == user_id, User.hospital_id == hospital_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
     db.delete(user)
     db.commit()
 
-    admin_username = _resolve_username(db, current_user.get("user_id"))
     AuditService.log_event(
-        db=db,
-        event_type="USER_DELETED",
-        user_id=current_user.get("user_id"),
-        username=admin_username,
-        endpoint=f"/admin/users/{user_id}",
-        method="DELETE",
-        details=f"Deleted user {user_id}",
+        db=db, event_type="USER_DELETED",
+        user_id=current_user.get("user_id"), username=_resolve_username(db, current_user.get("user_id")),
+        endpoint=f"/admin/users/{user_id}", method="DELETE",
+        details=f"Deleted user {user_id} from hospital {hospital_id}",
     )
     return None
 
@@ -304,10 +290,6 @@ def list_audit_logs(
     current_user: dict = Depends(require_admin),
 ):
     total, logs = AuditService.list_logs(
-        db=db,
-        skip=skip,
-        limit=limit,
-        event_type=event_type,
-        user_id=user_id,
+        db=db, skip=skip, limit=limit, event_type=event_type, user_id=user_id,
     )
     return {"logs": logs, "total": total}

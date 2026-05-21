@@ -1,0 +1,12 @@
+import client from './client'
+export const getDoctorPatients      = (p) => client.get('/doctor/patients', { params: p })
+export const getDoctorPatient       = (id) => client.get(`/doctor/patients/${id}`)
+export const createConsultation     = (pid, d) => client.post(`/doctor/patients/${pid}/consultations`, d)
+export const listConsultations      = (pid) => client.get(`/doctor/patients/${pid}/consultations`)
+export const createLabRequest       = (pid, d) => client.post(`/doctor/patients/${pid}/lab-requests`, d)
+export const listLabRequests        = (pid) => client.get(`/doctor/patients/${pid}/lab-requests`)
+export const listLabResults         = (pid) => client.get(`/doctor/patients/${pid}/lab-results`)
+export const createPrescription     = (pid, d) => client.post(`/doctor/patients/${pid}/prescriptions`, d)
+export const listPrescriptions      = (pid) => client.get(`/doctor/patients/${pid}/prescriptions`)
+export const createAssignment       = (pid, d) => client.post(`/doctor/patients/${pid}/assignments`, d)
+export const listAssignments        = (pid) => client.get(`/doctor/patients/${pid}/assignments`)
