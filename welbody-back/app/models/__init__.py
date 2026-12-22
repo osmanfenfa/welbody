@@ -14,8 +14,10 @@ from app.models.lab_test_type import LabTestType
 from app.models.prescription import Prescription
 from app.models.refresh_token import RefreshToken
 from app.models.staff_badge import StaffBadge
+from app.models.staff_photo import StaffPhoto
 from app.models.supply import Supply
 from app.models.triage import Triage
+from app.models.trusted_device import TrustedDevice
 
 __all__ = [
     "Appointment",
@@ -34,7 +36,9 @@ __all__ = [
     "Prescription",
     "RefreshToken",
     "StaffBadge",
+    "StaffPhoto",
     "Supply",
     "Triage",
+    "TrustedDevice",
     "User",
 ]

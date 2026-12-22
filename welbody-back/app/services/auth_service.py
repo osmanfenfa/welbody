@@ -19,6 +19,7 @@ from app.core.logging import get_logger
 from app.core.security import normalize_role, permissions_for
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
+from app.services import device_service
 from app.utils.auth_utils import (
     burn_password_check,
     decode_token,
@@ -154,10 +155,12 @@ class AuthService:
 
     @staticmethod
     def revoke_all_for_user(db: Session, user_id: str) -> None:
-        """Call when a password, role or active flag changes: ends every session of that user."""
+        """Call when a password, role or active flag changes: ends every session of that user
+        and makes every browser ask for the password again before ID-card sign-in."""
         db.query(RefreshToken).filter(
             RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
         ).update({RefreshToken.revoked_at: utcnow()}, synchronize_session=False)
+        device_service.revoke_for_user(db, user_id)
 
     # ── Response helpers ─────────────────────────────────────────────────────
     @staticmethod

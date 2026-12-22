@@ -1,7 +1,8 @@
 from datetime import datetime
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
@@ -17,6 +18,7 @@ from app.schemas.pharmacy import (
     StockUpdateRequest,
 )
 from app.services.audit_service import AuditService
+from app.services import drug_import_service
 from app.services.pharmacy_service import PharmacyService, StockError
 from app.utils.pdf_generator import generate_medication_list_pdf
 
@@ -55,6 +57,53 @@ def create_drug(
     created = PharmacyService.create_drug(db, hid, drug)
     AuditService.log_for_user(db, current_user, "INVENTORY_DRUG_CREATED", "/pharmacy/drugs", "POST", f"Created drug {created.drug_id}")
     return created
+
+
+# ── Bulk upload ─────────────────────────────────────────────────────────────
+@router.get("/drug-import/template")
+def drug_import_template(
+    format: Literal["xlsx", "csv"] = "xlsx",
+    current_user: dict = Depends(require_permission("inventory.drug.manage")),
+):
+    data = drug_import_service.template(format)
+    media = "text/csv; charset=utf-8" if format == "csv" else \
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return Response(content=data, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="medicines-template.{format}"'})
+
+
+@router.post("/drug-import")
+async def drug_import(
+    request: Request,
+    mode: Literal["add", "replace"] = "add",
+    dry_run: bool = True,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("inventory.drug.manage")),
+    hid: str = Depends(get_hospital_id),
+):
+    """Upload medicines from an .xlsx or .csv file sent as the raw request body.
+
+    dry_run=true (default) only checks the file and reports what each row would do.
+    dry_run=false saves the valid rows; rows with errors are skipped.
+    mode=add adds the file's quantity to an existing medicine's stock; mode=replace sets it.
+    """
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > drug_import_service.MAX_BYTES:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="The file is larger than 5 MB.")
+    analysis = await run_in_threadpool(drug_import_service.analyse, db, hid, bytes(body), mode)
+    result = drug_import_service.public(analysis)
+    if not dry_run:
+        if analysis["summary"]["create"] + analysis["summary"]["update"] == 0:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No valid rows to import.")
+        result["imported"] = await run_in_threadpool(drug_import_service.apply, db, hid, analysis)
+        AuditService.log_for_user(
+            db, current_user, "INVENTORY_DRUG_IMPORT", "/pharmacy/drug-import", "POST",
+            f"Bulk upload ({mode}): {result['imported']['created']} added, "
+            f"{result['imported']['updated']} updated, {result['imported']['skipped']} skipped",
+        )
+    return result
 
 
 @router.get("/drugs/{drug_id}", response_model=DrugResponse)

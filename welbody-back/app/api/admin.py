@@ -2,11 +2,13 @@ from typing import Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.core.security import ROLE_PERMISSIONS, STAFF_ROLES, SYSTEM_ROLES, normalize_role
 from app.models.hospital import Hospital
+from app.models.staff_photo import StaffPhoto
 from app.models.user import User
 from app.schemas.admin import (
     AdminLoginRequest,
@@ -22,7 +24,8 @@ from app.schemas.admin import (
 )
 from app.db.tenant import system_access
 from app.services.audit_service import AuditService
-from app.services.auth_service import AuthService
+from app.services.auth_service import AuthService, utcnow
+from app.services import photo_service
 from app.utils.auth_utils import hash_password
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -137,6 +140,8 @@ def create_staff_user(
         role=role,
         email=payload.email,
         full_name=payload.full_name,
+        phone=payload.phone or None,
+        address=payload.address or None,
         hospital_id=hospital_id,
         is_active=payload.is_active,
     )
@@ -176,8 +181,10 @@ def update_user(
         new_role = _validate_staff_role(payload.role)
         end_sessions |= new_role != normalize_role(user.role)
         user.role = new_role
-    if payload.email is not None:
-        user.email = payload.email
+    # Contact fields: whatever the form sent is saved, so a blank value clears it.
+    for field in ("email", "phone", "address"):
+        if field in payload.model_fields_set:
+            setattr(user, field, getattr(payload, field) or None)
     if payload.full_name is not None:
         user.full_name = payload.full_name
     if payload.is_active is not None:
@@ -239,6 +246,75 @@ def delete_user(
 
     AuditService.log_for_user(db, current_user, "USER_DELETED", f"/admin/users/{user_id}", "DELETE",
                               f"Deleted user {user_id}")
+    return None
+
+
+# ── Staff photo (printed on the ID card) ───────────────────────────────────
+# The image is sent as the raw request body (Content-Type: image/jpeg, image/png or
+# image/webp) and stored re-encoded; see app/services/photo_service.py.
+@router.put("/users/{user_id}/photo", response_model=AdminUserResponse)
+async def upload_staff_photo(
+    user_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("admin.user.update")),
+    hospital_id: str = Depends(get_hospital_id),
+):
+    user = _user_in_hospital_or_404(db, user_id, hospital_id)
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > photo_service.MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="The photo is larger than 8 MB.")
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > photo_service.MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="The photo is larger than 8 MB.")
+    jpeg = await run_in_threadpool(photo_service.normalise, bytes(body))
+
+    now = utcnow()
+    photo = db.query(StaffPhoto).filter(StaffPhoto.user_id == user.user_id).first()
+    if photo is None:
+        photo = StaffPhoto(user_id=user.user_id, hospital_id=hospital_id)
+        db.add(photo)
+    photo.content = jpeg
+    photo.mime_type = "image/jpeg"
+    photo.updated_at = now
+    user.photo_updated_at = now
+    db.commit()
+    db.refresh(user)
+    AuditService.log_for_user(db, current_user, "STAFF_PHOTO_UPDATED", f"/admin/users/{user_id}/photo", "PUT",
+                              f"Photo set for {user.user_id}")
+    return user
+
+
+@router.get("/users/{user_id}/photo")
+def get_staff_photo(
+    user_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("admin.user.read")),
+    hospital_id: str = Depends(get_hospital_id),
+):
+    _user_in_hospital_or_404(db, user_id, hospital_id)
+    photo = db.query(StaffPhoto).filter(StaffPhoto.user_id == user_id, StaffPhoto.hospital_id == hospital_id).first()
+    if not photo:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No photo")
+    return Response(content=photo.content, media_type=photo.mime_type,
+                    headers={"Cache-Control": "private, max-age=300"})
+
+
+@router.delete("/users/{user_id}/photo", status_code=status.HTTP_204_NO_CONTENT)
+def delete_staff_photo(
+    user_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("admin.user.update")),
+    hospital_id: str = Depends(get_hospital_id),
+):
+    user = _user_in_hospital_or_404(db, user_id, hospital_id)
+    db.query(StaffPhoto).filter(StaffPhoto.user_id == user.user_id).delete(synchronize_session=False)
+    user.photo_updated_at = None
+    db.commit()
+    AuditService.log_for_user(db, current_user, "STAFF_PHOTO_REMOVED", f"/admin/users/{user_id}/photo", "DELETE",
+                              f"Photo removed for {user.user_id}")
     return None
 
 

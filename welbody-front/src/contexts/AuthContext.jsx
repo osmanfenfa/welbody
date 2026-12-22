@@ -41,8 +41,8 @@ export function AuthProvider({ children }) {
     return startSession(data)
   }, [startSession])
 
-  const loginWithBadge = useCallback(async (token) => {
-    const { data } = await apiBadgeLogin(token)
+  const loginWithBadge = useCallback(async (token, password) => {
+    const { data } = await apiBadgeLogin(token, password)
     return startSession(data)
   }, [startSession])
 

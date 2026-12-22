@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, DateTime, Boolean, ForeignKey, Index
+from sqlalchemy import Column, String, Integer, DateTime, Boolean, ForeignKey, Index, Text
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.db.base import Base
@@ -16,6 +16,11 @@ class User(Base):
     hospital_id = Column(String(50), ForeignKey("hospitals.hospital_id", ondelete="CASCADE"), nullable=True, index=True)
     department_id = Column(String(50), ForeignKey("departments.department_id", ondelete="SET NULL"), nullable=True, index=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    # Contact details printed on the staff ID card.
+    phone = Column(String(50), nullable=True)
+    address = Column(Text, nullable=True)
+    # Set when a photo is stored in staff_photos; also lets clients cache-bust the image.
+    photo_updated_at = Column(DateTime, nullable=True)
     failed_login_attempts = Column(Integer, default=0, nullable=False, server_default="0")
     locked_until = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

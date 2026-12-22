@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Plus, Search, Package } from 'lucide-react'
+import { Plus, Search, Package, Upload } from 'lucide-react'
 import { listDrugs, createDrug, updateDrugStock } from '../../api/pharmacy'
 import Badge from '../../components/Badge'
 import Modal from '../../components/Modal'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
+import DrugBulkUpload from '../../components/DrugBulkUpload'
 
 function DrugForm({ onSave, onCancel, saving }) {
   const [f, setF] = useState({ name:'', generic_name:'', strength:'', formulation:'tablet', unit:'tablet', quantity_in_stock:0, reorder_level:10, supplier:'' })
@@ -35,12 +36,13 @@ export default function DrugInventory() {
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [bulkOpen, setBulkOpen] = useState(false)
   const [stockModal, setStockModal] = useState(null)
   const [stockDelta, setStockDelta] = useState('')
 
   const load = useCallback(() => {
     setLoading(true)
-    listDrugs({ limit: 200 }).then(r => setDrugs(r.data.drugs || r.data || [])).finally(() => setLoading(false))
+    listDrugs({ limit: 500 }).then(r => setDrugs(r.data.drugs || r.data || [])).finally(() => setLoading(false))
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -68,6 +70,7 @@ export default function DrugInventory() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input className="input pl-9" placeholder="Search drugs…" value={search} onChange={e => setSearch(e.target.value)} />
         </div>
+        <button onClick={() => setBulkOpen(true)} className="btn-secondary shrink-0"><Upload className="h-4 w-4" /> Bulk upload</button>
         <button onClick={() => setModal(true)} className="btn-primary shrink-0"><Plus className="h-4 w-4" /> Add Drug</button>
       </div>
 
@@ -100,6 +103,10 @@ export default function DrugInventory() {
 
       <Modal open={modal} onClose={() => setModal(false)} title="Add Drug" size="lg">
         <DrugForm onSave={handleCreate} onCancel={() => setModal(false)} saving={saving} />
+      </Modal>
+
+      <Modal open={bulkOpen} onClose={() => setBulkOpen(false)} title="Bulk upload medicines" size="lg">
+        {bulkOpen && <DrugBulkUpload onDone={load} onClose={() => setBulkOpen(false)} />}
       </Modal>
 
       <Modal open={!!stockModal} onClose={() => setStockModal(null)} title={`Update Stock — ${stockModal?.name}`} size="sm">

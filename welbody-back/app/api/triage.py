@@ -266,6 +266,7 @@ def print_patient_card(
         hospital_name=hospital.name if hospital else None,
         phone=patient.phone,
         registered=patient.created_at,
+        address=patient.address,
     )
     return Response(
         content=pdf_data,

@@ -11,3 +11,7 @@ export const exportData      = (p) => client.get('/admin/export', { params: p, r
 export const listBadges      = () => client.get('/admin/badges')
 export const printBadgeCards = (d) => client.post('/admin/badges/cards', d, { responseType: 'blob' })
 export const revokeBadge     = (id) => client.post(`/admin/badges/${id}/revoke`)
+// Staff photo for the ID card: the image file is sent as the request body.
+export const uploadStaffPhoto = (id, file) => client.put(`/admin/users/${id}/photo`, file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } })
+export const getStaffPhoto    = (id) => client.get(`/admin/users/${id}/photo`, { responseType: 'blob' })
+export const deleteStaffPhoto = (id) => client.delete(`/admin/users/${id}/photo`)

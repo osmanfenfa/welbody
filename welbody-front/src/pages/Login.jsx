@@ -6,6 +6,8 @@ import LoadingSpinner from '../components/LoadingSpinner'
 import Modal from '../components/Modal'
 import BadgeScanner from '../components/BadgeScanner'
 import AuthShell, { AuthField, AuthDivider, AuthAlert, authPrimaryBtn, authSecondaryBtn, authLink } from '../components/auth/AuthShell'
+import CardPasswordStep from '../components/auth/CardPasswordStep'
+import { needsPassword, cardHolderName } from '../utils/badge'
 
 export default function Login() {
   const { login, loginWithBadge } = useAuth()
@@ -16,6 +18,8 @@ export default function Login() {
   const [error, setError] = useState({ msg: '', type: 'error' })
   const [scanning, setScanning] = useState(false)
   const [badgeBusy, setBadgeBusy] = useState(false)
+  // A valid card used on a device new to its owner: { code, name } until the password is given.
+  const [cardStep, setCardStep] = useState(null)
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }))
 
@@ -50,13 +54,32 @@ export default function Login() {
       await loginWithBadge(code)
       navigate('/dashboard', { replace: true })
     } catch (err) {
+      setScanning(false)
+      if (needsPassword(err)) {
+        setCardStep({ code, name: cardHolderName(err) })
+        return
+      }
       setError({
         msg: err.response?.data?.detail || (err.response ? 'Could not sign in with this card.' : 'Cannot reach the server.'),
         type: err.response ? 'error' : 'network',
       })
-      setScanning(false)
     } finally { setBadgeBusy(false) }
   }, [loginWithBadge, navigate])
+
+  if (cardStep) {
+    return (
+      <AuthShell heading="Confirm it's you">
+        <CardPasswordStep
+          name={cardStep.name}
+          onSubmit={async (password) => {
+            await loginWithBadge(cardStep.code, password)
+            navigate('/dashboard', { replace: true })
+          }}
+          onCancel={() => setCardStep(null)}
+        />
+      </AuthShell>
+    )
+  }
 
   return (
     <AuthShell

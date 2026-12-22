@@ -7,6 +7,13 @@ import EmptyState from '../../components/EmptyState'
 import { fmtDate, fmtDateTime } from '../../utils/dates'
 import { blobErrorMessage, errorMessage, openBlob } from '../../utils/files'
 
+// What the card would print as blank: photo, phone, address.
+function missingDetails(s) {
+  const missing = [!s.has_photo && 'photo', !s.phone && 'phone', !s.address && 'address'].filter(Boolean)
+  if (!missing.length) return ''
+  return missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`
+}
+
 export default function IdCards() {
   const [staff, setStaff] = useState([])
   const [loading, setLoading] = useState(true)
@@ -53,6 +60,7 @@ export default function IdCards() {
         <div className="text-sm text-blue-900 space-y-1">
           <p>Each card has a QR code that signs its holder in: scan it with the phone camera or with <b>Sign in with ID card</b> on the login page.</p>
           <p>Treat a card like a door key. If one is lost, revoke it here. Printing a new card cancels the old one. Admin accounts sign in with a password only.</p>
+          <p>On a phone or computer the card holder has not used before, the card also asks for their password once.</p>
         </div>
       </div>
 
@@ -84,6 +92,9 @@ export default function IdCards() {
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-900">{s.name} <span className="text-xs text-slate-400 font-mono">{s.user_id}</span></p>
                     <p className="text-xs text-slate-500">{s.role.replace(/_/g, ' ')}{s.department_name ? ` · ${s.department_name}` : ''}</p>
+                    {missingDetails(s) && (
+                      <p className="text-xs text-amber-700 mt-0.5">Not on the card yet: {missingDetails(s)} (add in Staff Users)</p>
+                    )}
                   </div>
                 </label>
                 <div className="flex items-center gap-2 shrink-0 text-xs">

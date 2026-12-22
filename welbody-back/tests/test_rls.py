@@ -170,3 +170,32 @@ def test_new_tables_are_isolated_and_shared_catalog_is_read_only(client, hospita
         db.rollback()
     finally:
         db.close()
+
+
+def test_staff_photos_and_trusted_devices_are_isolated(client, hospital_a, hospital_b):
+    import io
+
+    from PIL import Image
+
+    from app.db.tenant import set_tenant
+    from app.models.staff_photo import StaffPhoto
+    from app.models.trusted_device import TrustedDevice
+
+    nurse = hospital_a.add_staff("NURSE")
+    client.post("/auth/login", json={"username": nurse["username"], "password": "correct-horse-battery"})
+    client.cookies.clear()
+    png = io.BytesIO()
+    Image.new("RGB", (400, 500), (10, 20, 30)).save(png, "PNG")
+    r = client.put(f"/admin/users/{nurse['user_id']}/photo",
+                   headers={**hospital_a.admin, "Content-Type": "image/png"}, content=png.getvalue())
+    assert r.status_code == 200, r.text
+
+    db = _session()
+    try:
+        assert db.query(StaffPhoto).count() == 0 and db.query(TrustedDevice).count() == 0  # no tenant: nothing
+        set_tenant(db, hospital_b.hospital_id)
+        assert db.query(StaffPhoto).count() == 0 and db.query(TrustedDevice).count() == 0
+        set_tenant(db, hospital_a.hospital_id)
+        assert db.query(StaffPhoto).count() == 1 and db.query(TrustedDevice).count() == 1
+    finally:
+        db.close()

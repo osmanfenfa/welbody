@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Dict, List, Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 class AdminSignupRequest(BaseModel):
     username: str = Field(min_length=3, max_length=100)
@@ -24,17 +24,33 @@ class AuthResponse(BaseModel):
     hospital_id: Optional[str] = None
     permissions: List[str]
 
-class AdminUserCreateRequest(BaseModel):
+class _StaffContact(BaseModel):
+    """Contact details; phone and address are printed on the staff ID card."""
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = Field(default=None, max_length=50)
+    address: Optional[str] = Field(default=None, max_length=300)
+
+    @field_validator("phone", "address", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _blank_email(cls, v):
+        # Forms send "" for an empty optional field.
+        return None if isinstance(v, str) and not v.strip() else v
+
+
+class AdminUserCreateRequest(_StaffContact):
     username: str = Field(min_length=3, max_length=100)
     password: str = Field(min_length=8, max_length=128)
     role: str
-    email: Optional[EmailStr] = None
     full_name: Optional[str] = None
     is_active: bool = True
 
-class AdminUserUpdateRequest(BaseModel):
+class AdminUserUpdateRequest(_StaffContact):
     role: Optional[str] = None
-    email: Optional[EmailStr] = None
     full_name: Optional[str] = None
     password: Optional[str] = Field(default=None, min_length=8, max_length=128)
     is_active: Optional[bool] = None
@@ -49,6 +65,9 @@ class AdminUserResponse(BaseModel):
     email: Optional[str]
     full_name: Optional[str]
     department_id: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    photo_updated_at: Optional[datetime] = None
     is_active: bool
     created_at: datetime
     updated_at: datetime

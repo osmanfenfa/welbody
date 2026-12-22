@@ -10,6 +10,7 @@ from app.core.security import normalize_role
 from app.models.department import Department
 from app.models.hospital import Hospital
 from app.models.staff_badge import StaffBadge
+from app.models.staff_photo import StaffPhoto
 from app.models.user import User
 from app.services import badge_service
 from app.services.audit_service import AuditService
@@ -54,6 +55,9 @@ def list_badges(
             "role": normalize_role(u.role),
             "department_name": departments.get(u.department_id),
             "is_active": u.is_active,
+            "phone": u.phone,
+            "address": u.address,
+            "has_photo": u.photo_updated_at is not None,
             "can_have_badge": normalize_role(u.role) != "ADMIN",
             "badge": {"badge_id": badge.badge_id, "issued_at": badge.issued_at, "last_used_at": badge.last_used_at}
             if badge else None,
@@ -84,6 +88,10 @@ def print_cards(
 
     departments = {d.department_id: d.name for d in db.query(Department).filter(Department.hospital_id == hospital_id)}
     hospital = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
+    photos = {
+        p.user_id: p.content for p in db.query(StaffPhoto).filter(
+            StaffPhoto.hospital_id == hospital_id, StaffPhoto.user_id.in_(ids))
+    }
     cards = []
     for user_id in ids:
         user = found[user_id]
@@ -94,6 +102,9 @@ def print_cards(
             "department": departments.get(user.department_id),
             "user_id": user.user_id,
             "issued_at": badge.issued_at,
+            "phone": user.phone,
+            "address": user.address,
+            "photo": photos.get(user.user_id),
             "qr_value": f"{payload.login_url}/badge-login#{secret}",
         })
     db.commit()  # badges become valid only once the PDF holding their secrets is built below

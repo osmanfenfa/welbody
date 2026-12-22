@@ -62,6 +62,11 @@ class Settings:
         if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
             raise ConfigError("COOKIE_SAMESITE=none requires COOKIE_SECURE=true")
 
+        # A browser where someone signed in with their password may sign them in by ID card
+        # for this many days; elsewhere card sign-in asks for the password.
+        self.DEVICE_COOKIE_NAME: str = "wb_device"
+        self.TRUSTED_DEVICE_DAYS: int = int(os.getenv("TRUSTED_DEVICE_DAYS", "90"))
+
         # Brute-force protection
         self.MAX_FAILED_LOGINS: int = int(os.getenv("MAX_FAILED_LOGINS", "5"))
         self.LOCKOUT_MINUTES: int = int(os.getenv("LOCKOUT_MINUTES", "15"))

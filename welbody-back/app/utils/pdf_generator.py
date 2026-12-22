@@ -12,6 +12,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch, mm
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
@@ -39,6 +40,75 @@ def _fit(c: canvas.Canvas, text: str, font: str, size: float, max_width: float) 
     return size
 
 
+# ── Shared card pieces ──────────────────────────────────────────────────────
+CARD_TINT = colors.HexColor("#f0fdfa")
+
+
+def _ellipsize(c: canvas.Canvas, text: str, font: str, size: float, max_width: float) -> str:
+    if c.stringWidth(text, font, size) <= max_width:
+        return text
+    while text and c.stringWidth(text + "…", font, size) > max_width:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+def _wrap(c: canvas.Canvas, text: str, font: str, size: float, max_width: float, max_lines: int) -> list[str]:
+    """Word-wrap text into at most max_lines lines; the last line is ellipsized."""
+    words = " ".join(str(text).split()).split(" ")
+    lines: list[str] = []
+    current = ""
+    for i, word in enumerate(words):
+        trial = f"{current} {word}".strip()
+        if c.stringWidth(trial, font, size) <= max_width or not current:
+            current = trial
+            continue
+        lines.append(current)
+        current = word
+        if len(lines) == max_lines - 1:
+            current = " ".join(words[i:])
+            break
+    if current:
+        lines.append(current)
+    lines = lines[:max_lines]
+    if lines:
+        lines[-1] = _ellipsize(c, lines[-1], font, size, max_width)
+    return lines
+
+
+def _card_header(c: canvas.Canvas, hospital_name: str, label: str) -> None:
+    """Teal band across the top: hospital name on the left, card type on the right."""
+    pad = 4 * mm
+    band = 10 * mm
+    c.setFillColor(BRAND)
+    c.rect(0, CARD_H - band, CARD_W, band, stroke=0, fill=1)
+    c.setFillColor(colors.white)
+    c.setFont("Helvetica-Bold", 6)
+    label_w = c.stringWidth(label, "Helvetica-Bold", 6)
+    c.drawRightString(CARD_W - pad, CARD_H - 6.1 * mm, label)
+    title = (hospital_name or "Welbody").upper()
+    room = CARD_W - 2 * pad - label_w - 3 * mm
+    size = _fit(c, title, "Helvetica-Bold", 8.5, room)
+    c.setFont("Helvetica-Bold", size)
+    c.drawString(pad, CARD_H - 6.3 * mm, _ellipsize(c, title, "Helvetica-Bold", size, room))
+
+
+def _field(c: canvas.Canvas, x: float, y: float, label: str, value: str, width: float,
+           value_size: float = 7.5, lines: int = 1) -> float:
+    """Small grey label with its value under it. Returns the y below the field."""
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 5)
+    c.drawString(x, y, label.upper())
+    c.setFillColor(INK)
+    c.setFont("Helvetica-Bold", value_size)
+    pt = 0.3528 * mm                      # one point, in card units
+    y -= value_size * 0.72 * pt + 1.1 * mm  # value cap height plus a small gap
+    for i, line in enumerate(_wrap(c, value or "—", "Helvetica-Bold", value_size, width, lines)):
+        if i:
+            y -= value_size * 1.2 * pt
+        c.drawString(x, y, line)
+    return y - 3.3 * mm                   # baseline for the next label
+
+
 # ── Patient ID card ─────────────────────────────────────────────────────────
 def generate_patient_id_card_pdf(
     patient_id: str,
@@ -49,47 +119,61 @@ def generate_patient_id_card_pdf(
     hospital_name: Optional[str] = None,
     phone: Optional[str] = None,
     registered: Optional[datetime] = None,
+    address: Optional[str] = None,
 ) -> bytes:
+    """Bank-card sized patient card:
+
+        [ HOSPITAL NAME                       PATIENT ID CARD ]
+          Full Name
+          PAT-20261222-0001
+          GENDER        DATE OF BIRTH        |  [QR code of
+          PHONE         REGISTERED           |   patient ID]
+          ADDRESS (two lines)                |
+          Bring this card to every visit
+    """
     buffer = BytesIO()
     c = canvas.Canvas(buffer, pagesize=(CARD_W, CARD_H))
     c.setTitle(f"Patient ID card {patient_id}")
     pad = 4 * mm
+    qr_size = 21 * mm
+    qr_x = CARD_W - pad - qr_size
+    text_w = qr_x - pad - 3 * mm
+    col2 = pad + text_w / 2 + 1 * mm
+    half = text_w / 2 - 1.5 * mm
 
-    c.setFillColor(BRAND)
-    c.rect(0, CARD_H - 11 * mm, CARD_W, 11 * mm, stroke=0, fill=1)
-    c.setFillColor(colors.white)
-    title = (hospital_name or "Welbody").upper()
-    c.setFont("Helvetica-Bold", _fit(c, title, "Helvetica-Bold", 9, CARD_W - 2 * pad))
-    c.drawString(pad, CARD_H - 5.5 * mm, title)
-    c.setFont("Helvetica", 6.5)
-    c.drawString(pad, CARD_H - 9 * mm, "PATIENT ID CARD")
+    _card_header(c, hospital_name or "Welbody", "PATIENT ID CARD")
 
+    # Name and number across the full width, the two things staff look for first.
     c.setFillColor(INK)
-    y = CARD_H - 17 * mm
-    c.setFont("Helvetica-Bold", _fit(c, full_name, "Helvetica-Bold", 11, CARD_W - 2 * pad))
-    c.drawString(pad, y, full_name)
-    y -= 5 * mm
-    c.setFont("Helvetica-Bold", 9)
-    c.drawString(pad, y, patient_id)
+    name_size = _fit(c, full_name, "Helvetica-Bold", 12, CARD_W - 2 * pad)
+    c.setFont("Helvetica-Bold", name_size)
+    c.drawString(pad, CARD_H - 15.5 * mm, _ellipsize(c, full_name, "Helvetica-Bold", name_size, CARD_W - 2 * pad))
+    c.setFillColor(BRAND)
+    c.setFont("Courier-Bold", 9)
+    c.drawString(pad, CARD_H - 19.8 * mm, patient_id)
 
-    c.setFont("Helvetica", 7)
+    c.setStrokeColor(RULE)
+    c.setLineWidth(0.4)
+    c.line(pad, CARD_H - 21.8 * mm, CARD_W - pad, CARD_H - 21.8 * mm)
+
+    y = CARD_H - 25 * mm
+    _field(c, pad, y, "Gender", (gender or "").title() or "—", half)
+    y2 = _field(c, col2, y, "Date of birth", date_of_birth or "—", half)
+    y = y2
+    _field(c, pad, y, "Phone", phone or "—", half)
+    y = _field(c, col2, y, "Registered", _fmt_date(registered) if registered else "—", half)
+    _field(c, pad, y, "Address", address or "—", text_w, value_size=6.5, lines=2)
+
+    # QR of the patient number: any phone or 2D scanner reads it straight into a search box.
+    qr_y = 6.5 * mm
+    c.setFillColor(CARD_TINT)
+    c.roundRect(qr_x - 1 * mm, qr_y - 1 * mm, qr_size + 2 * mm, qr_size + 2 * mm, 1.5 * mm, stroke=0, fill=1)
+    _draw_qr(c, patient_id, qr_x, qr_y, qr_size)
     c.setFillColor(MUTED)
-    y -= 4.5 * mm
-    details = [f"Gender: {gender or 'N/A'}", f"DOB: {date_of_birth or 'N/A'}"]
-    c.drawString(pad, y, "     ".join(details))
-    y -= 3.5 * mm
-    line = []
-    if phone:
-        line.append(f"Phone: {phone}")
-    if registered:
-        line.append(f"Registered: {_fmt_date(registered)}")
-    if line:
-        c.drawString(pad, y, "     ".join(line))
-
-    barcode = code128.Code128(patient_id, barHeight=8 * mm, barWidth=0.32 * mm)
-    barcode.drawOn(c, pad - 2 * mm, 3 * mm)
-    c.setFont("Helvetica", 5.5)
-    c.drawRightString(CARD_W - pad, 3.5 * mm, "Bring this card to every visit")
+    c.setFont("Helvetica", 5)
+    c.drawCentredString(qr_x + qr_size / 2, 3 * mm, "Patient number")
+    c.setFont("Helvetica-Oblique", 5.5)
+    c.drawString(pad, 3 * mm, "Bring this card to every visit")
 
     c.showPage()
     c.save()
@@ -106,55 +190,99 @@ def _draw_qr(c: canvas.Canvas, value: str, x: float, y: float, size: float) -> N
     renderPDF.draw(drawing, c, x, y)
 
 
+def _initials(name: str) -> str:
+    parts = [p for p in name.replace(".", " ").split() if p]
+    return "".join(p[0] for p in parts[:2]).upper() or "?"
+
+
+def _draw_photo(c: canvas.Canvas, photo: Optional[bytes], name: str, x: float, y: float, w: float, h: float) -> None:
+    c.setFillColor(CARD_TINT)
+    c.setStrokeColor(RULE)
+    c.setLineWidth(0.5)
+    c.roundRect(x, y, w, h, 1.5 * mm, stroke=1, fill=1)
+    if photo:
+        try:
+            c.saveState()
+            clip = c.beginPath()
+            clip.roundRect(x, y, w, h, 1.5 * mm)
+            c.clipPath(clip, stroke=0, fill=0)
+            c.drawImage(ImageReader(BytesIO(photo)), x, y, w, h, preserveAspectRatio=True, anchor="c", mask="auto")
+            c.restoreState()
+            return
+        except Exception:  # a damaged image must not stop the whole sheet printing
+            c.restoreState()
+    c.setFillColor(BRAND)
+    c.setFont("Helvetica-Bold", 16)
+    c.drawCentredString(x + w / 2, y + h / 2 - 2.2 * mm, _initials(name))
+
+
 def _draw_staff_card(c: canvas.Canvas, x: float, y: float, card: dict, hospital_name: str) -> None:
-    pad = 4 * mm
+    """
+        [ HOSPITAL NAME                         STAFF ID CARD ]
+        +-------+  Full Name
+        | photo |  Role · Department
+        |       |  PHONE                    +---------+
+        +-------+  ADDRESS (two lines)      |   QR    |
+        Staff ID  USR-XXXX                  +---------+
+        Issued    22 Dec 2026              Scan to sign in
+    """
+    pad = 3.5 * mm
     c.saveState()
     c.translate(x, y)
     c.setStrokeColor(RULE)
     c.setLineWidth(0.5)
     c.roundRect(0, 0, CARD_W, CARD_H, 3 * mm, stroke=1, fill=0)
+    _card_header(c, hospital_name, "STAFF ID CARD")
 
-    c.setFillColor(BRAND)
-    c.rect(0, CARD_H - 11 * mm, CARD_W, 11 * mm, stroke=0, fill=1)
-    c.setFillColor(colors.white)
-    title = hospital_name.upper()
-    c.setFont("Helvetica-Bold", _fit(c, title, "Helvetica-Bold", 9, CARD_W - 2 * pad))
-    c.drawString(pad, CARD_H - 5.5 * mm, title)
-    c.setFont("Helvetica", 6.5)
-    c.drawString(pad, CARD_H - 9 * mm, "STAFF ID CARD")
+    photo_w, photo_h = 19 * mm, 23.75 * mm  # 4:5, matches the stored photo
+    photo_top = CARD_H - 12.5 * mm
+    _draw_photo(c, card.get("photo"), card["name"], pad, photo_top - photo_h, photo_w, photo_h)
 
-    qr_size = 30 * mm
-    text_w = CARD_W - qr_size - 3 * pad
-    c.setFillColor(INK)
-    yy = CARD_H - 18 * mm
+    qr_size = 21 * mm
+    qr_x = CARD_W - pad - qr_size
+    qr_y = 5 * mm
+    tx = pad + photo_w + 3 * mm
+    full_w = CARD_W - pad - tx           # beside the photo, above the QR code
+    side_w = qr_x - tx - 2.5 * mm        # beside the photo, next to the QR code
+
     name = card["name"]
-    c.setFont("Helvetica-Bold", _fit(c, name, "Helvetica-Bold", 11, text_w))
-    c.drawString(pad, yy, name)
-    yy -= 5 * mm
-    role = card["role"].replace("_", " ").title()
-    c.setFillColor(BRAND)
-    c.setFont("Helvetica-Bold", _fit(c, role, "Helvetica-Bold", 8.5, text_w))
-    c.drawString(pad, yy, role)
-    c.setFillColor(MUTED)
-    c.setFont("Helvetica", 7)
-    if card.get("department"):
-        yy -= 4 * mm
-        dept = card["department"]
-        c.setFont("Helvetica", _fit(c, dept, "Helvetica", 7, text_w))
-        c.drawString(pad, yy, dept)
-    c.setFont("Helvetica", 7)
-    c.drawString(pad, 9 * mm, f"Staff ID: {card['user_id']}")
-    c.drawString(pad, 5.5 * mm, f"Issued: {_fmt_date(card.get('issued_at'))}")
+    c.setFillColor(INK)
+    size = _fit(c, name, "Helvetica-Bold", 11, full_w)
+    c.setFont("Helvetica-Bold", size)
+    c.drawString(tx, CARD_H - 16 * mm, _ellipsize(c, name, "Helvetica-Bold", size, full_w))
 
-    _draw_qr(c, card["qr_value"], CARD_W - qr_size - pad + 1 * mm, 6 * mm, qr_size)
-    c.setFont("Helvetica", 5.5)
-    c.drawCentredString(CARD_W - pad - qr_size / 2 + 1 * mm, 3 * mm, "Scan to sign in")
+    role = card["role"].replace("_", " ").title()
+    if card.get("department"):
+        role = f"{role}  ·  {card['department']}"
+    c.setFillColor(BRAND)
+    c.setFont("Helvetica-Bold", 7.5)
+    c.drawString(tx, CARD_H - 20.2 * mm, _ellipsize(c, role, "Helvetica-Bold", 7.5, full_w))
+
+    yy = CARD_H - 24.6 * mm
+    yy = _field(c, tx, yy, "Phone", card.get("phone") or "—", side_w, value_size=7)
+    _field(c, tx, yy, "Address", card.get("address") or "—", side_w, value_size=6.3, lines=2)
+
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 5)
+    c.drawString(pad, 8.6 * mm, "STAFF ID")
+    c.drawString(pad, 4.6 * mm, "ISSUED")
+    c.setFillColor(INK)
+    c.setFont("Courier-Bold", 7)
+    c.drawString(pad + 11 * mm, 8.6 * mm, card["user_id"])
+    c.setFont("Helvetica-Bold", 6.5)
+    c.drawString(pad + 11 * mm, 4.6 * mm, _fmt_date(card.get("issued_at")))
+
+    _draw_qr(c, card["qr_value"], qr_x, qr_y, qr_size)
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 5)
+    c.drawCentredString(qr_x + qr_size / 2, 2.3 * mm, "Scan to sign in")
     c.restoreState()
 
 
 def generate_staff_id_cards_pdf(hospital_name: str, cards: Iterable[dict]) -> bytes:
     """Cards laid out 2 x 5 on A4 with gaps for cutting. Each card dict:
-    name, role, department, user_id, issued_at, qr_value."""
+    name, role, department, user_id, issued_at, qr_value, and optionally phone,
+    address and photo (JPEG bytes)."""
     buffer = BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     c.setTitle(f"{hospital_name} staff ID cards")

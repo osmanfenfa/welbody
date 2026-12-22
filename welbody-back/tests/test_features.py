@@ -8,6 +8,7 @@ import pytest
 from openpyxl import load_workbook
 
 from app.services import badge_service
+from tests.conftest import PASSWORD
 
 
 @pytest.fixture
@@ -214,16 +215,18 @@ def test_staff_id_card_qr_signs_in_and_reprint_or_revoke_disables_it(client, hos
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
     first = known_secrets[-1]
 
-    login = client.post("/auth/badge-login", json={"token": f"https://welbody.example.org/badge-login#{first}"})
+    # First use on this browser also asks for the password (see test_profile_devices.py).
+    login = client.post("/auth/badge-login", json={"token": f"https://welbody.example.org/badge-login#{first}",
+                                                   "password": PASSWORD})
     assert login.status_code == 200, login.text
     assert login.json()["user_id"] == nurse_id and login.json()["role"] == "NURSE"
-    client.cookies.clear()
+    client.cookies.delete("wb_refresh")  # sign out, but keep this browser's trusted-device cookie
 
     client.post("/admin/badges/cards", headers=hospital_a.admin, json=body)  # reprint
     assert client.post("/auth/badge-login", json={"token": first}).status_code == 401
     second = known_secrets[-1]
     assert client.post("/auth/badge-login", json={"token": second}).status_code == 200
-    client.cookies.clear()
+    client.cookies.delete("wb_refresh")
 
     status = {s["user_id"]: s for s in client.get("/admin/badges", headers=hospital_a.admin).json()["staff"]}
     assert status[nurse_id]["badge"]["last_used_at"]
