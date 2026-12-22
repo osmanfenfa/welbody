@@ -1,36 +1,44 @@
-from sqlalchemy.orm import Session
-from datetime import datetime
+"""Medical supply inventory. Every method is scoped to one hospital; stock changes lock the row."""
+from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import uuid4
+
+from sqlalchemy.orm import Session
+
 from app.models.supply import Supply
+from app.services.pharmacy_service import StockError
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 class InventoryService:
     @staticmethod
     def generate_supply_id() -> str:
-        return f"SUP-{datetime.utcnow().strftime('%Y%m%d')}-{uuid4().hex[:6].upper()}"
+        return f"SUP-{_utcnow().strftime('%Y%m%d')}-{uuid4().hex[:6].upper()}"
 
     @staticmethod
-    def list_supplies(db: Session, skip: int = 0, limit: int = 100) -> List[Supply]:
-        return db.query(Supply).order_by(Supply.name).offset(skip).limit(limit).all()
+    def list_supplies(db: Session, hospital_id: str, skip: int = 0, limit: int = 100) -> List[Supply]:
+        return (
+            db.query(Supply).filter(Supply.hospital_id == hospital_id)
+            .order_by(Supply.name).offset(skip).limit(limit).all()
+        )
 
     @staticmethod
-    def get_supply(db: Session, supply_id: str) -> Optional[Supply]:
-        return db.query(Supply).filter(Supply.supply_id == supply_id).first()
+    def get_supply(db: Session, hospital_id: str, supply_id: str, lock: bool = False) -> Optional[Supply]:
+        q = db.query(Supply).filter(Supply.supply_id == supply_id, Supply.hospital_id == hospital_id)
+        if lock:
+            q = q.with_for_update()
+        return q.first()
 
     @staticmethod
-    def create_supply(db: Session, data: dict) -> Supply:
+    def create_supply(db: Session, hospital_id: str, data: dict) -> Supply:
+        data = {k: v for k, v in data.items() if k != "supply_id"}
         s = Supply(
-            supply_id=data.get("supply_id") or InventoryService.generate_supply_id(),
-            name=data.get("name"),
-            description=data.get("description"),
-            unit=data.get("unit"),
-            quantity_in_stock=data.get("quantity_in_stock", 0),
-            reorder_level=data.get("reorder_level", 0),
-            location=data.get("location"),
-            supplier=data.get("supplier"),
-            batch_number=data.get("batch_number"),
-            expiration_date=data.get("expiration_date"),
-            notes=data.get("notes"),
+            supply_id=InventoryService.generate_supply_id(),
+            hospital_id=hospital_id,
+            **data,
             is_available=(data.get("quantity_in_stock", 0) > 0),
         )
         db.add(s)
@@ -39,22 +47,22 @@ class InventoryService:
         return s
 
     @staticmethod
-    def update_supply(db: Session, supply_id: str, updates: dict) -> Optional[Supply]:
-        s = db.query(Supply).filter(Supply.supply_id == supply_id).first()
+    def update_supply(db: Session, hospital_id: str, supply_id: str, updates: dict) -> Optional[Supply]:
+        s = InventoryService.get_supply(db, hospital_id, supply_id, lock=True)
         if not s:
             return None
         for field, value in updates.items():
-            if value is not None and hasattr(s, field):
+            if value is not None and field not in {"supply_id", "hospital_id"} and hasattr(s, field):
                 setattr(s, field, value)
         s.is_available = (s.quantity_in_stock or 0) > 0
-        s.updated_at = datetime.utcnow()
+        s.updated_at = _utcnow()
         db.commit()
         db.refresh(s)
         return s
 
     @staticmethod
-    def delete_supply(db: Session, supply_id: str) -> bool:
-        s = db.query(Supply).filter(Supply.supply_id == supply_id).first()
+    def delete_supply(db: Session, hospital_id: str, supply_id: str) -> bool:
+        s = InventoryService.get_supply(db, hospital_id, supply_id)
         if not s:
             return False
         db.delete(s)
@@ -62,18 +70,22 @@ class InventoryService:
         return True
 
     @staticmethod
-    def update_supply_stock(db: Session, supply_id: str, quantity: int, operation: str = "set") -> Optional[Supply]:
-        s = db.query(Supply).filter(Supply.supply_id == supply_id).first()
+    def update_supply_stock(db: Session, hospital_id: str, supply_id: str, quantity: int, operation: str = "set") -> Optional[Supply]:
+        s = InventoryService.get_supply(db, hospital_id, supply_id, lock=True)
         if not s:
             return None
+        current = s.quantity_in_stock or 0
         if operation == "set":
             s.quantity_in_stock = quantity
         elif operation == "increment":
-            s.quantity_in_stock = (s.quantity_in_stock or 0) + quantity
+            s.quantity_in_stock = current + quantity
         elif operation == "decrement":
-            s.quantity_in_stock = max(0, (s.quantity_in_stock or 0) - quantity)
+            if quantity > current:
+                db.rollback()
+                raise StockError("Insufficient stock", available=current)
+            s.quantity_in_stock = current - quantity
         s.is_available = s.quantity_in_stock > 0
-        s.updated_at = datetime.utcnow()
+        s.updated_at = _utcnow()
         db.commit()
         db.refresh(s)
         return s

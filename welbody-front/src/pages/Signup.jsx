@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Heart, Eye, EyeOff, AlertCircle, ShieldCheck } from 'lucide-react'
-import { adminSignup } from '../api/auth'
 import { useAuth } from '../contexts/AuthContext'
 import LoadingSpinner from '../components/LoadingSpinner'
 
 export default function Signup() {
-  const { login } = useAuth()
+  const { signup } = useAuth()
   const navigate = useNavigate()
 
   const [form, setForm] = useState({
@@ -29,7 +28,7 @@ export default function Signup() {
     if (!form.username.trim())      return 'Username is required.'
     if (form.username.length < 3)   return 'Username must be at least 3 characters.'
     if (!form.full_name.trim())     return 'Full name is required.'
-    if (form.password.length < 6)   return 'Password must be at least 6 characters.'
+    if (form.password.length < 8)   return 'Password must be at least 8 characters.'
     if (form.password !== form.confirm_password) return 'Passwords do not match.'
     return null
   }
@@ -41,25 +40,14 @@ export default function Signup() {
     setError('')
     setLoading(true)
     try {
-      const { data } = await adminSignup({
+      // The signup response starts the session directly (refresh cookie + in-memory access token).
+      await signup({
         hospital_name: form.hospital_name.trim(),
         username:      form.username.trim(),
         password:      form.password,
         full_name:     form.full_name.trim(),
         email:         form.email.trim() || undefined,
       })
-      // The signup endpoint returns a JWT — log user in directly
-      localStorage.setItem('wb_token', data.access_token)
-      const userData = {
-        user_id:     data.user_id,
-        username:    data.username,
-        role:        data.role,
-        hospital_id: data.hospital_id,
-        permissions: data.permissions,
-      }
-      localStorage.setItem('wb_user', JSON.stringify(userData))
-      // Sync auth context without a second network call
-      await login(form.username.trim(), form.password)
       navigate('/dashboard', { replace: true })
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -164,7 +152,7 @@ export default function Signup() {
                 <input
                   className="input pr-10"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Min. 6 characters"
+                  placeholder="Min. 8 characters"
                   value={form.password}
                   onChange={set('password')}
                   autoComplete="new-password"

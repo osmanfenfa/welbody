@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from app.core.dependencies import get_db, get_hospital_id, require_roles
+from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.core.security import normalize_role
 from app.models.assignment import Assignment, AssignmentStatus, StaffRole
 from app.models.care_activity import ActivityStatus, ActivityType, CareActivity
@@ -43,8 +43,6 @@ def _staff_scope_query(db: Session, current_user: dict, hospital_id: Optional[st
     query = db.query(Assignment)
     if hospital_id:
         query = query.filter(Assignment.hospital_id == hospital_id)
-    if role == "ADMIN":
-        return query
     if role not in {"NURSE", "SURGEON"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
@@ -69,9 +67,6 @@ def _patient_or_404(db: Session, patient_id: str, hospital_id: Optional[str] = N
     return patient
 
 def _assert_assigned_access(db: Session, current_user: dict, patient_id: str, hospital_id: Optional[str] = None):
-    role = normalize_role(current_user.get("role"))
-    if role == "ADMIN":
-        return
     exists = _staff_scope_query(db, current_user, hospital_id).filter(Assignment.patient_id == patient_id).first()
     if not exists:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patient not assigned to you")
@@ -96,7 +91,7 @@ def my_assignments(
     skip: int = 0,
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("NURSE", "SURGEON", "ADMIN")),
+    current_user: dict = Depends(require_permission("assignment.read.own")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     query = _staff_scope_query(db, current_user, hospital_id)
@@ -149,7 +144,7 @@ def my_assignments(
 def assigned_patient_record(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("NURSE", "SURGEON", "ADMIN")),
+    current_user: dict = Depends(require_permission("patient.read.assigned")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     patient = _patient_or_404(db, patient_id, hospital_id)
@@ -242,7 +237,7 @@ def create_care_activity(
     patient_id: str,
     payload: CareActivityCreateRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("NURSE", "ADMIN")),
+    current_user: dict = Depends(require_permission("care_activity.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     patient = _patient_or_404(db, patient_id, hospital_id)
@@ -300,7 +295,7 @@ def create_care_activity(
 def list_care_activities(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("NURSE", "SURGEON", "ADMIN")),
+    current_user: dict = Depends(require_permission("care_activity.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _patient_or_404(db, patient_id, hospital_id)

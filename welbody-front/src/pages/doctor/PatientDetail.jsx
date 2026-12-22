@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList } from 'lucide-react'
 import { getDoctorPatient, listConsultations, listLabRequests, listLabResults, listPrescriptions, listAssignments, createConsultation, createLabRequest, createPrescription } from '../../api/doctors'
 import { getPatient } from '../../api/patients'
+import { getAssignedPatient } from '../../api/nursing'
 import Badge from '../../components/Badge'
 import Modal from '../../components/Modal'
 import { PageLoader } from '../../components/LoadingSpinner'
@@ -95,7 +96,10 @@ export default function PatientDetail() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    const fetch = hasRole('DOCTOR', 'ADMIN') ? getDoctorPatient : getPatient
+    // Each role reads the patient through the endpoint its permissions allow.
+    const fetch = hasRole('DOCTOR', 'ATTENDING_DOCTOR') ? getDoctorPatient
+      : hasRole('NURSE', 'SURGEON') ? getAssignedPatient
+      : getPatient
     fetch(id).then(r => setPatient(r.data?.patient || r.data)).finally(() => setLoading(false))
   }, [id, hasRole])
 
@@ -129,7 +133,7 @@ export default function PatientDetail() {
   if (loading) return <PageLoader />
   if (!patient) return <div className="text-center text-slate-500 py-16">Patient not found.</div>
 
-  const isDoctor = hasRole('DOCTOR', 'ADMIN')
+  const isDoctor = hasRole('DOCTOR')
 
   return (
     <div>

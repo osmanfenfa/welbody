@@ -34,7 +34,7 @@ export default function PatientsList() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input className="input pl-9" placeholder="Search patients by name or ID…" value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        {hasRole('TRIAGE', 'ADMIN') && (
+        {hasRole('TRIAGE') && (
           <button onClick={() => navigate('/patients/register')} className="btn-primary shrink-0">
             <Plus className="h-4 w-4" /> Register Patient
           </button>
@@ -48,7 +48,7 @@ export default function PatientsList() {
             <EmptyState
               title="No patients found"
               description="Register a new patient to get started"
-              action={hasRole('TRIAGE','ADMIN') && (
+              action={hasRole('TRIAGE') && (
                 <button onClick={() => navigate('/patients/register')} className="btn-primary mt-2">
                   <Plus className="h-4 w-4" /> Register Patient
                 </button>

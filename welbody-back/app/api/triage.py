@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from app.core.dependencies import get_db, get_hospital_id, require_roles
+from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.patient import Patient
 from app.models.triage import Triage
 from app.models.user import User
@@ -122,7 +122,7 @@ def _patient_to_demography(patient: Patient, latest: Optional[Triage]) -> Patien
 def register_patient(
     payload: PatientRegistrationRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("TRIAGE", "ADMIN")),
+    current_user: dict = Depends(require_permission("patient.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     patient = Patient(
@@ -152,9 +152,9 @@ def register_patient(
         db.commit()
         db.refresh(patient)
         db.refresh(triage_record)
-    except Exception as exc:
+    except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Failed to register patient: {exc}")
+        raise  # logged with a request id and returned as a generic 500 by the middleware
 
     response = _patient_to_response(patient, triage_record).model_dump()
     response["id_card_url"] = f"/triage/patients/{patient.patient_id}/id-card"
@@ -166,7 +166,7 @@ def list_patients(
     skip: int = 0,
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("TRIAGE", "ADMIN")),
+    current_user: dict = Depends(require_permission("patient.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     query = db.query(Patient).filter(Patient.hospital_id == hospital_id)
@@ -189,7 +189,7 @@ def list_patients(
 def get_patient(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("TRIAGE", "ADMIN")),
+    current_user: dict = Depends(require_permission("patient.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     patient = db.query(Patient).filter(Patient.patient_id == patient_id, Patient.hospital_id == hospital_id).first()
@@ -202,7 +202,7 @@ def update_patient(
     patient_id: str,
     payload: PatientUpdateRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("TRIAGE", "ADMIN")),
+    current_user: dict = Depends(require_permission("patient.update")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     patient = db.query(Patient).filter(Patient.patient_id == patient_id, Patient.hospital_id == hospital_id).first()
@@ -236,9 +236,9 @@ def update_patient(
         db.refresh(patient)
         if new_triage_record is not None:
             db.refresh(new_triage_record)
-    except Exception as exc:
+    except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Failed to update patient record: {exc}")
+        raise  # logged with a request id and returned as a generic 500 by the middleware
 
     latest = new_triage_record or _latest_triage(db, patient.patient_id)
     return _patient_to_response(patient, latest)
@@ -247,7 +247,7 @@ def update_patient(
 def print_patient_card(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("TRIAGE", "ADMIN")),
+    current_user: dict = Depends(require_permission("patient.card.print")),
 ):
     patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
     if not patient:

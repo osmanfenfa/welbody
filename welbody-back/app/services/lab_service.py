@@ -5,6 +5,7 @@ Review laboratory results
 """
 from sqlalchemy.orm import Session
 from datetime import datetime
+from app.db.tenant import system_access
 from app.models.lab import LabRequest, LabResult
 from app.schemas.lab import LabRequestCreateRequest, LabRequestUpdateRequest, LabResultCreateRequest
 class LabService:
@@ -80,11 +81,12 @@ class LabService:
             raise ValueError(f"Failed to update lab request: {str(e)}")
     
     @staticmethod
-    def submit_lab_result(db: Session, patient_id: str, result_data: LabResultCreateRequest) -> LabResult:
+    def submit_lab_result(db: Session, patient_id: str, result_data: LabResultCreateRequest, hospital_id: str) -> LabResult:
         """Submit lab test results"""
         try:
             lab_request = db.query(LabRequest).filter(
-                LabRequest.request_id == result_data.request_id
+                LabRequest.request_id == result_data.request_id,
+                LabRequest.hospital_id == hospital_id,
             ).first()
             
             if not lab_request:
@@ -96,6 +98,7 @@ class LabService:
                 result_id=result_id,
                 request_id=result_data.request_id,
                 patient_id=patient_id,
+                hospital_id=hospital_id,
                 test_type=lab_request.test_type,
                 result_data=result_data.result_data,
                 result_numeric=result_data.result_numeric,
@@ -142,9 +145,10 @@ class LabService:
         today = datetime.now().date()
         date_str = today.strftime("%Y%m%d")
         
-        requests_today = db.query(LabRequest).filter(
-            LabRequest.request_id.ilike(f"LAB-{date_str}-%")
-        ).count()
+        with system_access(db):  # IDs are unique across hospitals
+            requests_today = db.query(LabRequest).filter(
+                LabRequest.request_id.ilike(f"LAB-{date_str}-%")
+            ).count()
         
         sequence = str(requests_today + 1).zfill(4)
         return f"LAB-{date_str}-{sequence}"
@@ -155,9 +159,10 @@ class LabService:
         today = datetime.now().date()
         date_str = today.strftime("%Y%m%d")
         
-        results_today = db.query(LabResult).filter(
-            LabResult.result_id.ilike(f"RES-{date_str}-%")
-        ).count()
+        with system_access(db):  # IDs are unique across hospitals
+            results_today = db.query(LabResult).filter(
+                LabResult.result_id.ilike(f"RES-{date_str}-%")
+            ).count()
         
         sequence = str(results_today + 1).zfill(4)
         return f"RES-{date_str}-{sequence}"

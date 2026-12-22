@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from app.core.dependencies import get_db, get_hospital_id, require_roles
+from app.core.dependencies import get_db, get_hospital_id, require_permission
+from app.db.tenant import system_access
 from app.models.assignment import Assignment, AssignmentStatus, StaffRole
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.lab import LabRequest, LabResult, TestStatus
@@ -51,12 +52,14 @@ class AssignmentResponse(BaseModel):
 
 def _generate_id(db: Session, field, prefix: str) -> str:
     day_prefix = datetime.utcnow().strftime("%Y%m%d")
-    latest = (
-        db.query(field)
-        .filter(field.like(f"{prefix}-{day_prefix}-%"))
-        .order_by(field.desc())
-        .first()
-    )
+    # IDs are unique across all hospitals, so the next number must be read globally (RLS would hide other hospitals' IDs).
+    with system_access(db):
+        latest = (
+            db.query(field)
+            .filter(field.like(f"{prefix}-{day_prefix}-%"))
+            .order_by(field.desc())
+            .first()
+        )
     next_number = 1
     if latest and latest[0]:
         try:
@@ -120,7 +123,7 @@ def list_registered_patients(
     skip: int = 0,
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("patient.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     query = db.query(Patient).filter(Patient.hospital_id == hospital_id)
@@ -158,7 +161,7 @@ def list_registered_patients(
 def get_patient_record(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("patient.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     patient = _get_patient_or_404(db, patient_id, hospital_id)
@@ -179,7 +182,7 @@ def create_consultation(
     patient_id: str,
     payload: ConsultationCreateRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("consultation.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
@@ -211,7 +214,7 @@ def create_consultation(
 def list_consultations(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("consultation.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
@@ -227,7 +230,7 @@ def request_lab_test(
     patient_id: str,
     payload: LabRequestCreateRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("lab.request.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
@@ -256,7 +259,7 @@ def request_lab_test(
 def list_patient_lab_requests(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("lab.request.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
@@ -271,7 +274,7 @@ def list_patient_lab_requests(
 def list_lab_results(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("lab.result.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
@@ -287,10 +290,17 @@ def assign_staff_to_patient(
     patient_id: str,
     payload: AssignmentCreateRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("assignment.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
+    if payload.staff_id:
+        staff = db.query(User).filter(User.user_id == payload.staff_id, User.hospital_id == hospital_id).first()
+        if not staff or not staff.is_active or (staff.role or "").upper() != payload.staff_role.upper():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"staff_id must be an active {payload.staff_role} in your hospital",
+            )
     doctor_name, _, _ = _doctor_profile(db, current_user)
     assignment = Assignment(
         assignment_id=_generate_id(db, Assignment.assignment_id, "ASN"),
@@ -317,7 +327,7 @@ def assign_staff_to_patient(
 def list_assignments(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("assignment.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
@@ -333,7 +343,7 @@ def create_prescription(
     patient_id: str,
     payload: PrescriptionCreateRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("prescription.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
@@ -375,7 +385,7 @@ def create_prescription(
 def list_prescriptions(
     patient_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("DOCTOR", "ADMIN")),
+    current_user: dict = Depends(require_permission("prescription.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)

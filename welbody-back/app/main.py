@@ -1,57 +1,150 @@
-import os
-from fastapi import FastAPI
+import time
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from app.api.admin import router as admin_router
-from app.api.appointments import router as appointments_router
-from app.api.auth import router as auth_router
-from app.api.departments import router as departments_router
-from app.api.doctors import router as doctor_router
-from app.api.inventory import router as inventory_router
-from app.api.laboratory import router as laboratory_router
-from app.api.nursing import router as nursing_router
-from app.api.pharmacy import router as pharmacy_router
-from app.api.triage import router as triage_router
-from app.api.users import router as users_router
-from app.db.init_db import init_db
-import app.models  # noqa: F401
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
-app = FastAPI(title="WELBODY API", version="1.0.0", docs_url="/docs", redoc_url="/redoc")
+from app.core.config import settings
+from app.core.logging import configure_logging, get_logger
 
-_allowed_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",")
+configure_logging(settings.LOG_LEVEL)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+import app.models  # noqa: E402,F401  (register all models)
+from app.api.admin import router as admin_router  # noqa: E402
+from app.api.appointments import router as appointments_router  # noqa: E402
+from app.api.auth import router as auth_router  # noqa: E402
+from app.api.departments import router as departments_router  # noqa: E402
+from app.api.doctors import router as doctor_router  # noqa: E402
+from app.api.inventory import router as inventory_router  # noqa: E402
+from app.api.laboratory import router as laboratory_router  # noqa: E402
+from app.api.nursing import router as nursing_router  # noqa: E402
+from app.api.pharmacy import router as pharmacy_router  # noqa: E402
+from app.api.triage import router as triage_router  # noqa: E402
+from app.db.init_db import check_database  # noqa: E402
+from app.db.session import SessionLocal  # noqa: E402
+from app.db.tenant import set_tenant  # noqa: E402
+from app.services.audit_service import AuditService  # noqa: E402
+
+logger = get_logger("welbody")
+
+# Requests to these paths read or change patient health information and are
+# written to the audit log (who, what, when, from where, outcome).
+PHI_PATH_PREFIXES = (
+    "/triage/", "/doctor/", "/nursing/", "/lab-technician/",
+    "/pharmacy/patients/", "/pharmacy/prescriptions/", "/appointments",
 )
 
-@app.on_event("startup")
-def startup() -> None:
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    # Responses contain patient data: never store them in browser or proxy caches.
+    "Cache-Control": "no-store",
+}
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    check_database()
+    logger.info("api started", extra={"environment": settings.ENVIRONMENT})
+    yield
+
+
+app = FastAPI(
+    title="WELBODY API",
+    version="1.1.0",
+    lifespan=lifespan,
+    docs_url="/docs" if settings.ENABLE_DOCS else None,
+    redoc_url="/redoc" if settings.ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if settings.ENABLE_DOCS else None,
+)
+
+
+def _write_phi_audit(request: Request, status_code: int) -> None:
+    user = getattr(request.state, "user", None)
+    if not user:
+        return
+    db = SessionLocal()
     try:
-        init_db()
-        print("Database initialized successfully")
-    except Exception as exc:
-        print(f"Warning: Could not initialize database: {exc}")
-        print("Continuing without database connection...")
+        set_tenant(db, user.get("hospital_id"))
+        AuditService.log_event(
+            db=db,
+            event_type="PHI_ACCESS" if request.method == "GET" else "PHI_CHANGE",
+            hospital_id=user.get("hospital_id"),
+            user_id=user.get("user_id"),
+            username=user.get("username"),
+            endpoint=request.url.path[:255],
+            method=request.method,
+            status_code=status_code,
+            ip_address=request.client.host if request.client else None,
+        )
+    finally:
+        db.close()
 
-app.include_router(admin_router)
-app.include_router(appointments_router)
-app.include_router(auth_router)
-app.include_router(departments_router)
-app.include_router(doctor_router)
-app.include_router(inventory_router)
-app.include_router(laboratory_router)
-app.include_router(nursing_router)
-app.include_router(pharmacy_router)
-app.include_router(triage_router)
-app.include_router(users_router)
 
-@app.get("/")
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID") or uuid4().hex
+    request.state.request_id = request_id
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        # Never leak internals (stack traces, SQL, exception text) to the client.
+        logger.exception("unhandled error", extra={"request_id": request_id, "path": request.url.path})
+        response = JSONResponse(status_code=500, content={"detail": "Internal server error", "request_id": request_id})
+
+    duration_ms = round((time.perf_counter() - started) * 1000, 1)
+    user = getattr(request.state, "user", None) or {}
+    logger.info(
+        "request",
+        extra={
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status": response.status_code,
+            "duration_ms": duration_ms,
+            "user_id": user.get("user_id"),
+            "hospital_id": user.get("hospital_id"),
+        },
+    )
+
+    if request.url.path.startswith(PHI_PATH_PREFIXES):
+        await run_in_threadpool(_write_phi_audit, request, response.status_code)
+
+    response.headers["X-Request-ID"] = request_id
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if settings.ENVIRONMENT == "production":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+    return response
+
+
+# Added last so it is the outermost layer: error responses still carry CORS headers.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
+)
+
+for router in (
+    auth_router, admin_router, appointments_router, departments_router, doctor_router,
+    inventory_router, laboratory_router, nursing_router, pharmacy_router, triage_router,
+):
+    app.include_router(router)
+
+
+@app.get("/health", tags=["meta"])
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/", tags=["meta"])
 def root():
-    return {
-        "message": "WELBODY API",
-        "module": "System Administrator",
-        "status": "online",
-    }
+    return {"message": "WELBODY API", "status": "online"}

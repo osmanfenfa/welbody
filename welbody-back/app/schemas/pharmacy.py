@@ -10,8 +10,8 @@ class DrugCreate(BaseModel):
     strength: Optional[str] = None
     formulation: Optional[str] = None
     unit: Optional[str] = None
-    quantity_in_stock: int = 0
-    reorder_level: int = 0
+    quantity_in_stock: int = Field(default=0, ge=0)
+    reorder_level: int = Field(default=0, ge=0)
     batch_number: Optional[str] = None
     expiration_date: Optional[str] = None
     supplier: Optional[str] = None
@@ -25,8 +25,8 @@ class DrugUpdate(BaseModel):
     strength: Optional[str] = None
     formulation: Optional[str] = None
     unit: Optional[str] = None
-    quantity_in_stock: Optional[int] = None
-    reorder_level: Optional[int] = None
+    quantity_in_stock: Optional[int] = Field(default=None, ge=0)
+    reorder_level: Optional[int] = Field(default=None, ge=0)
     batch_number: Optional[str] = None
     expiration_date: Optional[str] = None
     supplier: Optional[str] = None
@@ -35,7 +35,7 @@ class DrugUpdate(BaseModel):
     is_available: Optional[bool] = None
 
 class StockUpdateRequest(BaseModel):
-    quantity: int
+    quantity: int = Field(ge=0)
     operation: Literal["set", "increment", "decrement"] = "set"
 
 class AvailabilityUpdateRequest(BaseModel):

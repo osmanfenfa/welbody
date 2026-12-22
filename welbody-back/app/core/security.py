@@ -1,4 +1,16 @@
-from typing import Dict, List, Set
+"""
+Roles and permissions: the single source of truth for authorization.
+
+Every endpoint declares the permission it needs with `require_permission(...)`;
+a role can call an endpoint only if its list below contains that permission.
+The same lists are sent to the frontend at login so the UI can hide what the
+user cannot do, but the server never relies on the UI for enforcement.
+
+ADMIN is a system administrator (staff accounts, departments, inventory,
+scheduling, audit). It deliberately holds no clinical permissions: reading or
+writing clinical records, prescribing and dispensing belong to clinical roles.
+"""
+from typing import Dict, FrozenSet, Set
 
 SYSTEM_ROLES: Set[str] = {
     "ADMIN",
@@ -11,92 +23,103 @@ SYSTEM_ROLES: Set[str] = {
     "PHARMACIST",
 }
 
-STAFF_ROLES: Set[str] = {
-    "DOCTOR",
-    "ATTENDING_DOCTOR",
-    "NURSE",
-    "SURGEON",
-    "TRIAGE",
-    "LAB_TECHNICIAN",
-    "PHARMACIST",
-}
+STAFF_ROLES: Set[str] = SYSTEM_ROLES - {"ADMIN"}
 
-ROLE_PERMISSIONS: Dict[str, List[str]] = {
+_EVERY_STAFF_MEMBER = ["department.read", "appointment.read"]
+
+ROLE_PERMISSIONS: Dict[str, list[str]] = {
     "ADMIN": [
-        "admin.auth",
         "admin.user.create",
         "admin.user.read",
         "admin.user.update",
         "admin.user.delete",
         "admin.role.manage",
         "admin.audit.read",
+        "admin.department.manage",
+        "appointment.manage",
+        "inventory.drug.read",
         "inventory.drug.manage",
+        "inventory.drug.update_stock",
+        "inventory.supply.read",
         "inventory.supply.manage",
+        *_EVERY_STAFF_MEMBER,
     ],
     "DOCTOR": [
         "patient.read",
         "consultation.create",
         "consultation.read",
-        "consultation.update",
         "lab.request.create",
+        "lab.request.read",
         "lab.result.read",
         "assignment.create",
+        "assignment.read",
         "prescription.create",
-        "prescription.administer",
-        "careplan.read",
+        "prescription.read",
+        "appointment.manage",
+        *_EVERY_STAFF_MEMBER,
     ],
     "ATTENDING_DOCTOR": [
         "patient.read",
         "consultation.read",
+        "lab.request.read",
         "lab.result.read",
+        "assignment.read",
         "prescription.read",
-        "prescription.administer",
-        "care_activity.create",
-        "care_activity.read",
-        "careplan.read",
+        *_EVERY_STAFF_MEMBER,
     ],
     "NURSE": [
+        "assignment.read.own",
         "patient.read.assigned",
         "care_activity.create",
         "care_activity.read",
-        "care_activity.update",
-        "prescription.read",
-        "prescription.administer",
-        "careplan.read",
-    ],
-    "PHARMACIST": [
-        "prescription.read",
-        "prescription.dispense",
-        "prescription.administer",
-        "inventory.drug.read",
-        "inventory.drug.update_stock",
-        "medication.list.print",
-        "careplan.read",
+        *_EVERY_STAFF_MEMBER,
     ],
     "SURGEON": [
+        "assignment.read.own",
         "patient.read.assigned",
-        "lab.result.read",
         "care_activity.read",
-        "care_activity.update",
+        *_EVERY_STAFF_MEMBER,
     ],
     "TRIAGE": [
         "patient.create",
         "patient.read",
         "patient.update",
-        "triage.create",
-        "triage.update",
         "patient.card.print",
+        "appointment.manage",
+        *_EVERY_STAFF_MEMBER,
     ],
     "LAB_TECHNICIAN": [
-        "lab.request.read",
+        "lab.queue.read",
         "lab.request.update.status",
         "lab.result.create",
-        "lab.result.read",
+        *_EVERY_STAFF_MEMBER,
+    ],
+    "PHARMACIST": [
+        "inventory.drug.read",
+        "inventory.drug.manage",
+        "inventory.drug.update_stock",
+        "prescription.read",
+        "prescription.dispense",
+        "medication.list.print",
+        *_EVERY_STAFF_MEMBER,
     ],
 }
+
+_PERMISSION_SETS: Dict[str, FrozenSet[str]] = {role: frozenset(perms) for role, perms in ROLE_PERMISSIONS.items()}
+
 
 def normalize_role(role: str | None) -> str:
     return (role or "").strip().upper().replace("-", "_")
 
+
 def is_valid_role(role: str | None) -> bool:
     return normalize_role(role) in SYSTEM_ROLES
+
+
+def permissions_for(role: str | None) -> list[str]:
+    return ROLE_PERMISSIONS.get(normalize_role(role), [])
+
+
+def has_permissions(role: str | None, *permissions: str) -> bool:
+    granted = _PERMISSION_SETS.get(normalize_role(role), frozenset())
+    return all(p in granted for p in permissions)

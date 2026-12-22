@@ -3,7 +3,7 @@ from typing import Optional
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from app.core.dependencies import get_db, get_hospital_id, require_roles
+from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.appointment import Appointment, AppointmentStatus, AppointmentType
 from app.models.patient import Patient
 from app.models.user import User
@@ -17,8 +17,6 @@ from app.schemas.appointment import (
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
 
-_BOOKING_ROLES = ("ADMIN", "DOCTOR", "TRIAGE")
-_VIEW_ROLES = ("ADMIN", "DOCTOR", "NURSE", "SURGEON", "TRIAGE", "LAB_TECHNICIAN", "PHARMACIST")
 
 
 def _get_or_404(db: Session, appointment_id: str, hospital_id: str) -> Appointment:
@@ -54,7 +52,7 @@ def _check_conflict(db: Session, doctor_id: str, scheduled_date: datetime, durat
 def create_appointment(
     payload: AppointmentCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles(*_BOOKING_ROLES)),
+    current_user: dict = Depends(require_permission("appointment.manage")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """Book a new appointment. Accessible by ADMIN, DOCTOR, TRIAGE."""
@@ -100,7 +98,7 @@ def list_appointments(
     date_from: Optional[datetime] = Query(None),
     date_to: Optional[datetime] = Query(None),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles(*_VIEW_ROLES)),
+    current_user: dict = Depends(require_permission("appointment.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """List appointments with flexible filtering."""
@@ -136,7 +134,7 @@ def list_today_appointments(
     doctor_id: Optional[str] = Query(None),
     department_id: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles(*_VIEW_ROLES)),
+    current_user: dict = Depends(require_permission("appointment.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """List all appointments for today."""
@@ -169,7 +167,7 @@ def list_today_appointments(
 def get_appointment(
     appointment_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles(*_VIEW_ROLES)),
+    current_user: dict = Depends(require_permission("appointment.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     return _get_or_404(db, appointment_id, hospital_id)
@@ -180,7 +178,7 @@ def update_appointment(
     appointment_id: str,
     payload: AppointmentUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles(*_BOOKING_ROLES)),
+    current_user: dict = Depends(require_permission("appointment.manage")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """Update appointment details. Only allowed when status is SCHEDULED or CONFIRMED."""
@@ -226,7 +224,7 @@ def update_appointment_status(
     appointment_id: str,
     payload: AppointmentStatusUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles(*_BOOKING_ROLES)),
+    current_user: dict = Depends(require_permission("appointment.manage")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """Update appointment status (confirm, cancel, mark no-show, complete)."""

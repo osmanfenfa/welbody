@@ -1,223 +1,192 @@
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
-from app.core.dependencies import get_db, require_admin
-from app.models.user import User
-from app.schemas.inventory import (
-    SupplyCreate,
-    SupplyResponse,
-    SupplyStockUpdateRequest,
-    SupplyUpdate,
-)
+
+from app.core.dependencies import get_db, get_hospital_id, require_permission
+from app.schemas.inventory import SupplyCreate, SupplyResponse, SupplyStockUpdateRequest, SupplyUpdate
 from app.schemas.pharmacy import DrugCreate, DrugResponse, DrugUpdate, StockUpdateRequest
 from app.services.audit_service import AuditService
 from app.services.inventory_service import InventoryService
-from app.services.pharmacy_service import PharmacyService
+from app.services.pharmacy_service import PharmacyService, StockError
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
-def _resolve_username(db: Session, user_id: str | None) -> str | None:
-    if not user_id:
-        return None
-    db_user = db.query(User).filter(User.user_id == user_id).first()
-    return db_user.username if db_user else None
+
+def _not_found(what: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{what} not found")
+
+
+def _stock_error(exc: StockError) -> HTTPException:
+    detail = exc.message if exc.available is None else f"{exc.message} (available: {exc.available})"
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+# ── Drugs ────────────────────────────────────────────────────────────────────
 
 @router.get("/drugs", response_model=List[DrugResponse])
 def list_drugs(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.drug.read")),
+    hid: str = Depends(get_hospital_id),
 ):
-    return PharmacyService.list_drugs(db, skip=skip, limit=limit)
+    return PharmacyService.list_drugs(db, hid, skip=skip, limit=min(limit, 500))
+
 
 @router.post("/drugs", response_model=DrugResponse, status_code=status.HTTP_201_CREATED)
 def create_drug(
     payload: DrugCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.drug.manage")),
+    hid: str = Depends(get_hospital_id),
 ):
-    created = PharmacyService.create_drug(db, payload)
-    AuditService.log_event(
-        db=db,
-        event_type="INVENTORY_DRUG_CREATED",
-        user_id=current_user.get("user_id"),
-        username=_resolve_username(db, current_user.get("user_id")),
-        endpoint="/inventory/drugs",
-        method="POST",
-        details=f"Created drug {created.drug_id}",
-    )
+    created = PharmacyService.create_drug(db, hid, payload)
+    AuditService.log_for_user(db, current_user, "INVENTORY_DRUG_CREATED", "/inventory/drugs", "POST", f"Created drug {created.drug_id}")
     return created
+
 
 @router.get("/drugs/{drug_id}", response_model=DrugResponse)
 def get_drug(
     drug_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.drug.read")),
+    hid: str = Depends(get_hospital_id),
 ):
-    drug = PharmacyService.get_drug(db, drug_id)
+    drug = PharmacyService.get_drug(db, hid, drug_id)
     if not drug:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Drug not found")
+        raise _not_found("Drug")
     return drug
+
 
 @router.put("/drugs/{drug_id}", response_model=DrugResponse)
 def update_drug(
     drug_id: str,
     payload: DrugUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.drug.manage")),
+    hid: str = Depends(get_hospital_id),
 ):
-    updated = PharmacyService.update_drug(db, drug_id, payload)
+    updated = PharmacyService.update_drug(db, hid, drug_id, payload)
     if not updated:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Drug not found")
-    AuditService.log_event(
-        db=db,
-        event_type="INVENTORY_DRUG_UPDATED",
-        user_id=current_user.get("user_id"),
-        username=_resolve_username(db, current_user.get("user_id")),
-        endpoint=f"/inventory/drugs/{drug_id}",
-        method="PUT",
-        details=f"Updated drug {drug_id}",
-    )
+        raise _not_found("Drug")
+    AuditService.log_for_user(db, current_user, "INVENTORY_DRUG_UPDATED", f"/inventory/drugs/{drug_id}", "PUT", f"Updated drug {drug_id}")
     return updated
+
 
 @router.delete("/drugs/{drug_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_drug(
     drug_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.drug.manage")),
+    hid: str = Depends(get_hospital_id),
 ):
-    deleted = PharmacyService.delete_drug(db, drug_id)
-    if not deleted:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Drug not found")
-    AuditService.log_event(
-        db=db,
-        event_type="INVENTORY_DRUG_DELETED",
-        user_id=current_user.get("user_id"),
-        username=_resolve_username(db, current_user.get("user_id")),
-        endpoint=f"/inventory/drugs/{drug_id}",
-        method="DELETE",
-        details=f"Deleted drug {drug_id}",
-    )
+    if not PharmacyService.delete_drug(db, hid, drug_id):
+        raise _not_found("Drug")
+    AuditService.log_for_user(db, current_user, "INVENTORY_DRUG_DELETED", f"/inventory/drugs/{drug_id}", "DELETE", f"Deleted drug {drug_id}")
     return None
+
 
 @router.put("/drugs/{drug_id}/stock", response_model=DrugResponse)
 def update_drug_stock(
     drug_id: str,
     payload: StockUpdateRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.drug.update_stock")),
+    hid: str = Depends(get_hospital_id),
 ):
-    updated = PharmacyService.update_stock(db, drug_id, payload.quantity, payload.operation)
+    try:
+        updated = PharmacyService.update_stock(db, hid, drug_id, payload.quantity, payload.operation)
+    except StockError as exc:
+        raise _stock_error(exc) from None
     if not updated:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Drug not found")
-    AuditService.log_event(
-        db=db,
-        event_type="INVENTORY_DRUG_STOCK_UPDATED",
-        user_id=current_user.get("user_id"),
-        username=_resolve_username(db, current_user.get("user_id")),
-        endpoint=f"/inventory/drugs/{drug_id}/stock",
-        method="PUT",
-        details=f"Stock {payload.operation} {payload.quantity} for {drug_id}",
-    )
+        raise _not_found("Drug")
+    AuditService.log_for_user(db, current_user, "INVENTORY_DRUG_STOCK_UPDATED", f"/inventory/drugs/{drug_id}/stock", "PUT",
+                              f"Stock {payload.operation} {payload.quantity} for {drug_id}")
     return updated
+
+
+# ── Supplies ─────────────────────────────────────────────────────────────────
 
 @router.get("/supplies", response_model=List[SupplyResponse])
 def list_supplies(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.supply.read")),
+    hid: str = Depends(get_hospital_id),
 ):
-    return InventoryService.list_supplies(db, skip=skip, limit=limit)
+    return InventoryService.list_supplies(db, hid, skip=skip, limit=min(limit, 500))
+
 
 @router.post("/supplies", response_model=SupplyResponse, status_code=status.HTTP_201_CREATED)
 def create_supply(
     payload: SupplyCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.supply.manage")),
+    hid: str = Depends(get_hospital_id),
 ):
-    created = InventoryService.create_supply(db, payload.model_dump())
-    AuditService.log_event(
-        db=db,
-        event_type="INVENTORY_SUPPLY_CREATED",
-        user_id=current_user.get("user_id"),
-        username=_resolve_username(db, current_user.get("user_id")),
-        endpoint="/inventory/supplies",
-        method="POST",
-        details=f"Created supply {created.supply_id}",
-    )
+    created = InventoryService.create_supply(db, hid, payload.model_dump())
+    AuditService.log_for_user(db, current_user, "INVENTORY_SUPPLY_CREATED", "/inventory/supplies", "POST", f"Created supply {created.supply_id}")
     return created
+
 
 @router.get("/supplies/{supply_id}", response_model=SupplyResponse)
 def get_supply(
     supply_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.supply.read")),
+    hid: str = Depends(get_hospital_id),
 ):
-    supply = InventoryService.get_supply(db, supply_id)
+    supply = InventoryService.get_supply(db, hid, supply_id)
     if not supply:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supply not found")
+        raise _not_found("Supply")
     return supply
+
 
 @router.put("/supplies/{supply_id}", response_model=SupplyResponse)
 def update_supply(
     supply_id: str,
     payload: SupplyUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.supply.manage")),
+    hid: str = Depends(get_hospital_id),
 ):
-    updated = InventoryService.update_supply(db, supply_id, payload.model_dump(exclude_unset=True))
+    updated = InventoryService.update_supply(db, hid, supply_id, payload.model_dump(exclude_unset=True))
     if not updated:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supply not found")
-    AuditService.log_event(
-        db=db,
-        event_type="INVENTORY_SUPPLY_UPDATED",
-        user_id=current_user.get("user_id"),
-        username=_resolve_username(db, current_user.get("user_id")),
-        endpoint=f"/inventory/supplies/{supply_id}",
-        method="PUT",
-        details=f"Updated supply {supply_id}",
-    )
+        raise _not_found("Supply")
+    AuditService.log_for_user(db, current_user, "INVENTORY_SUPPLY_UPDATED", f"/inventory/supplies/{supply_id}", "PUT", f"Updated supply {supply_id}")
     return updated
+
 
 @router.delete("/supplies/{supply_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_supply(
     supply_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.supply.manage")),
+    hid: str = Depends(get_hospital_id),
 ):
-    deleted = InventoryService.delete_supply(db, supply_id)
-    if not deleted:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supply not found")
-    AuditService.log_event(
-        db=db,
-        event_type="INVENTORY_SUPPLY_DELETED",
-        user_id=current_user.get("user_id"),
-        username=_resolve_username(db, current_user.get("user_id")),
-        endpoint=f"/inventory/supplies/{supply_id}",
-        method="DELETE",
-        details=f"Deleted supply {supply_id}",
-    )
+    if not InventoryService.delete_supply(db, hid, supply_id):
+        raise _not_found("Supply")
+    AuditService.log_for_user(db, current_user, "INVENTORY_SUPPLY_DELETED", f"/inventory/supplies/{supply_id}", "DELETE", f"Deleted supply {supply_id}")
     return None
+
 
 @router.put("/supplies/{supply_id}/stock", response_model=SupplyResponse)
 def update_supply_stock(
     supply_id: str,
     payload: SupplyStockUpdateRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("inventory.supply.manage")),
+    hid: str = Depends(get_hospital_id),
 ):
-    updated = InventoryService.update_supply_stock(db, supply_id, payload.quantity, payload.operation)
+    try:
+        updated = InventoryService.update_supply_stock(db, hid, supply_id, payload.quantity, payload.operation)
+    except StockError as exc:
+        raise _stock_error(exc) from None
     if not updated:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supply not found")
-    AuditService.log_event(
-        db=db,
-        event_type="INVENTORY_SUPPLY_STOCK_UPDATED",
-        user_id=current_user.get("user_id"),
-        username=_resolve_username(db, current_user.get("user_id")),
-        endpoint=f"/inventory/supplies/{supply_id}/stock",
-        method="PUT",
-        details=f"Stock {payload.operation} {payload.quantity} for {supply_id}",
-    )
+        raise _not_found("Supply")
+    AuditService.log_for_user(db, current_user, "INVENTORY_SUPPLY_STOCK_UPDATED", f"/inventory/supplies/{supply_id}/stock", "PUT",
+                              f"Stock {payload.operation} {payload.quantity} for {supply_id}")
     return updated

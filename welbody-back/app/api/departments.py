@@ -2,7 +2,7 @@ from uuid import uuid4
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app.core.dependencies import get_db, get_hospital_id, require_admin, require_roles
+from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.department import Department
 from app.models.user import User
 from app.schemas.department import (
@@ -28,7 +28,7 @@ def list_departments(
     limit: int = 100,
     active_only: bool = True,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("ADMIN", "DOCTOR", "NURSE", "SURGEON", "TRIAGE", "LAB_TECHNICIAN", "PHARMACIST")),
+    current_user: dict = Depends(require_permission("department.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """List all departments. Accessible by all authenticated staff."""
@@ -44,7 +44,7 @@ def list_departments(
 def create_department(
     payload: DepartmentCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("admin.department.manage")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """Create a new department. ADMIN only."""
@@ -78,7 +78,7 @@ def create_department(
 def get_department(
     department_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_roles("ADMIN", "DOCTOR", "NURSE", "SURGEON", "TRIAGE", "LAB_TECHNICIAN", "PHARMACIST")),
+    current_user: dict = Depends(require_permission("department.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     return _get_or_404(db, department_id, hospital_id)
@@ -89,7 +89,7 @@ def update_department(
     department_id: str,
     payload: DepartmentUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("admin.department.manage")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """Update department details. ADMIN only."""
@@ -122,7 +122,7 @@ def update_department(
 def delete_department(
     department_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("admin.department.manage")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """Soft-delete (deactivate) a department. ADMIN only."""
@@ -136,7 +136,7 @@ def delete_department(
 def list_department_staff(
     department_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("admin.department.manage")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """List all users assigned to a department. ADMIN only."""
@@ -150,7 +150,7 @@ def assign_staff_to_department(
     department_id: str,
     user_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_permission("admin.department.manage")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     """Assign a staff member to a department. ADMIN only."""

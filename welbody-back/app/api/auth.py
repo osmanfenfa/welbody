@@ -1,12 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Header
-from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 from typing import Optional
+
+from fastapi import APIRouter, Cookie, Depends, Request, Response, status
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
 from app.core.config import settings
-from app.core.security import ROLE_PERMISSIONS, normalize_role
-from app.core.dependencies import get_db
-from app.models.user import User
-from app.utils.auth_utils import create_refresh_token, encode_token, decode_token, verify_password
+from app.core.dependencies import get_current_user, get_db
+from app.core.security import permissions_for
+from app.db.tenant import system_access
+from app.schemas.admin import AuthResponse
+from app.services.audit_service import AuditService
+from app.services.auth_service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -16,74 +20,48 @@ class LoginRequest(BaseModel):
     password: str
 
 
-class LoginResponse(BaseModel):
-    access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
-    expires_in: int
-    user_id: str
-    role: Optional[str] = None
-    username: str
-    hospital_id: Optional[str] = None
-    permissions: list[str] = Field(default_factory=list)
+def _client_ip(request: Request) -> Optional[str]:
+    return request.client.host if request.client else None
 
 
-class RefreshRequest(BaseModel):
-    refresh_token: str
+@router.post("/login", response_model=AuthResponse)
+def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Authenticate any staff member. Sets the refresh cookie and returns an access token."""
+    # Runs before the hospital is known: the username lookup must see every hospital.
+    with system_access(db):
+        user = AuthService.authenticate(db, payload.username, payload.password)
+        body = AuthService.start_session(db, user, response)
+        AuditService.log_event(
+            db=db, event_type="LOGIN", hospital_id=user.hospital_id,
+            user_id=user.user_id, username=user.username,
+            endpoint="/auth/login", method="POST", ip_address=_client_ip(request),
+        )
+    return body
 
 
-@router.post("/login", response_model=LoginResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
-    """Authenticate a user and return a signed JWT access token."""
-    user = db.query(User).filter(User.username == payload.username).first()
-    if not user or not user.is_active:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    if not verify_password(payload.password, user.hashed_password or ""):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-
-    token = encode_token(user.user_id, user.role or "", username=user.username, hospital_id=user.hospital_id)
-    refresh = create_refresh_token(user.user_id)
-    normalized_role = normalize_role(user.role)
-    return {
-        "access_token": token,
-        "refresh_token": refresh,
-        "token_type": "bearer",
-        "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        "user_id": user.user_id,
-        "role": user.role,
-        "username": user.username,
-        "hospital_id": user.hospital_id,
-        "permissions": ROLE_PERMISSIONS.get(normalized_role, []),
-    }
+@router.post("/refresh", response_model=AuthResponse)
+def refresh(
+    response: Response,
+    db: Session = Depends(get_db),
+    refresh_cookie: Optional[str] = Cookie(None, alias=settings.REFRESH_COOKIE_NAME),
+):
+    """Exchange the refresh cookie for a new access token (and a rotated refresh cookie)."""
+    with system_access(db):
+        return AuthService.rotate(db, refresh_cookie, response)
 
 
-@router.post("/refresh", response_model=LoginResponse)
-def refresh_token(payload: RefreshRequest, db: Session = Depends(get_db)):
-    """Exchange a refresh token for a new access token."""
-    data = decode_token(payload.refresh_token)
-    user = db.query(User).filter(User.user_id == data["user_id"]).first()
-    if not user or not user.is_active:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
-    token = encode_token(user.user_id, user.role or "", username=user.username, hospital_id=user.hospital_id)
-    refresh = create_refresh_token(user.user_id)
-    normalized_role = normalize_role(user.role)
-    return {
-        "access_token": token,
-        "refresh_token": refresh,
-        "token_type": "bearer",
-        "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        "user_id": user.user_id,
-        "role": user.role,
-        "username": user.username,
-        "hospital_id": user.hospital_id,
-        "permissions": ROLE_PERMISSIONS.get(normalized_role, []),
-    }
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    response: Response,
+    db: Session = Depends(get_db),
+    refresh_cookie: Optional[str] = Cookie(None, alias=settings.REFRESH_COOKIE_NAME),
+):
+    """Revoke this login's refresh tokens and clear the cookie. Safe to call when already logged out."""
+    with system_access(db):
+        AuthService.logout(db, refresh_cookie, response)
+    return None
 
 
 @router.get("/me")
-def me(authorization: Optional[str] = Header(None)):
-    """Return decoded JWT claims for the current bearer token."""
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing Bearer token")
-    token = authorization.split(" ", 1)[1]
-    return decode_token(token)
+def me(current_user: dict = Depends(get_current_user)):
+    return {**current_user, "permissions": permissions_for(current_user["role"])}

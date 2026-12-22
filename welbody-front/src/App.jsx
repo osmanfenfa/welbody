@@ -15,28 +15,31 @@ import Appointments from './pages/appointments/Appointments'
 import AdminUsers from './pages/admin/Users'
 import AdminDepartments from './pages/admin/Departments'
 import AuditLogs from './pages/admin/AuditLogs'
+import { PageLoader } from './components/LoadingSpinner'
 import './App.css'
 
 function ProtectedRoute({ children, roles }) {
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated, user, restoring } = useAuth()
+  if (restoring) return <PageLoader />
   if (!isAuthenticated) return <Navigate to="/login" replace />
   if (roles && !roles.includes(user?.role)) return <Navigate to="/dashboard" replace />
   return <Layout>{children}</Layout>
 }
 
 function AppRoutes() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, restoring } = useAuth()
+  if (restoring) return <PageLoader />
   return (
     <Routes>
       <Route path="/login"  element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login />} />
       <Route path="/signup" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Signup />} />
       <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-      <Route path="/patients" element={<ProtectedRoute roles={['ADMIN','DOCTOR','TRIAGE','NURSE']}><PatientsList /></ProtectedRoute>} />
-      <Route path="/patients/register" element={<ProtectedRoute roles={['ADMIN','TRIAGE']}><PatientRegister /></ProtectedRoute>} />
-      <Route path="/patients/:id" element={<ProtectedRoute roles={['ADMIN','DOCTOR','NURSE','SURGEON','TRIAGE']}><PatientDetail /></ProtectedRoute>} />
+      <Route path="/patients" element={<ProtectedRoute roles={['DOCTOR','ATTENDING_DOCTOR','TRIAGE']}><PatientsList /></ProtectedRoute>} />
+      <Route path="/patients/register" element={<ProtectedRoute roles={['TRIAGE']}><PatientRegister /></ProtectedRoute>} />
+      <Route path="/patients/:id" element={<ProtectedRoute roles={['DOCTOR','ATTENDING_DOCTOR','NURSE','SURGEON','TRIAGE']}><PatientDetail /></ProtectedRoute>} />
       <Route path="/assignments" element={<ProtectedRoute roles={['NURSE','SURGEON']}><Assignments /></ProtectedRoute>} />
       <Route path="/lab" element={<ProtectedRoute roles={['LAB_TECHNICIAN']}><LabQueue /></ProtectedRoute>} />
-      <Route path="/pharmacy" element={<ProtectedRoute roles={['PHARMACIST','ADMIN']}><Prescriptions /></ProtectedRoute>} />
+      <Route path="/pharmacy" element={<ProtectedRoute roles={['PHARMACIST']}><Prescriptions /></ProtectedRoute>} />
       <Route path="/drugs" element={<ProtectedRoute roles={['PHARMACIST','ADMIN']}><DrugInventory /></ProtectedRoute>} />
       <Route path="/appointments" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
       <Route path="/admin/users" element={<ProtectedRoute roles={['ADMIN']}><AdminUsers /></ProtectedRoute>} />

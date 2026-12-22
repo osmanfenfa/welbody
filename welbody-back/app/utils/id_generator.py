@@ -1,15 +1,18 @@
 from datetime import datetime
 from sqlalchemy.orm import Session
+from app.db.tenant import system_access
 from app.models.patient import Patient
 from app.models.triage import Triage
 
 def _next_daily_sequence_id(db: Session, prefix: str, field) -> str:
-    latest = (
-        db.query(field)
-        .filter(field.like(f"{prefix}-%"))
-        .order_by(field.desc())
-        .first()
-    )
+    # IDs are unique across all hospitals, so the next number must be read globally (RLS would hide other hospitals' IDs).
+    with system_access(db):
+        latest = (
+            db.query(field)
+            .filter(field.like(f"{prefix}-%"))
+            .order_by(field.desc())
+            .first()
+        )
     next_number = 1
     if latest and latest[0]:
         try:

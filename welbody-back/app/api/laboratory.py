@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from datetime import datetime
-from app.core.dependencies import get_db, get_hospital_id, require_roles
+from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.lab import LabRequest, LabResult
 from app.schemas.lab import LabRequestResponse, LabResultCreateRequest, LabResultResponse
 from app.services.lab_service import LabService
@@ -10,7 +10,8 @@ from app.services.lab_service import LabService
 router = APIRouter(
     prefix="/lab-technician",
     tags=["lab-tech"],
-    dependencies=[Depends(require_roles("LAB_TECHNICIAN", "ADMIN"))],
+    # Every lab endpoint needs queue access; writes need their own permission too.
+    dependencies=[Depends(require_permission("lab.queue.read"))],
 )
 
 
@@ -58,7 +59,7 @@ def get_request_details(request_id: str, db: Session = Depends(get_db), hid: str
     return req
 
 
-@router.put("/requests/{request_id}/start")
+@router.put("/requests/{request_id}/start", dependencies=[Depends(require_permission("lab.request.update.status"))])
 def start_processing_request(request_id: str, db: Session = Depends(get_db), hid: str = Depends(_hospital)):
     req = db.query(LabRequest).filter(LabRequest.request_id == request_id, LabRequest.hospital_id == hid).first()
     if not req:
@@ -69,17 +70,13 @@ def start_processing_request(request_id: str, db: Session = Depends(get_db), hid
     return {"request_id": req.request_id, "status": req.status, "message": "Marked as in progress"}
 
 
-@router.post("/results", response_model=LabResultResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/results", response_model=LabResultResponse, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(require_permission("lab.result.create"))])
 def submit_lab_result(result_data: LabResultCreateRequest, db: Session = Depends(get_db), hid: str = Depends(_hospital)):
     req = db.query(LabRequest).filter(LabRequest.request_id == result_data.request_id, LabRequest.hospital_id == hid).first()
     if not req:
         raise HTTPException(status_code=404, detail="Lab request not found")
-    result_data_with_hospital = result_data
-    result = LabService.submit_lab_result(db, req.patient_id, result_data_with_hospital)
-    result.hospital_id = hid
-    db.commit()
-    db.refresh(result)
-    return result
+    return LabService.submit_lab_result(db, req.patient_id, result_data, hid)
 
 
 @router.get("/results/{result_id}", response_model=LabResultResponse)

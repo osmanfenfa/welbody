@@ -7,7 +7,7 @@ class SupplyCreate(BaseModel):
     name: str
     description: Optional[str] = None
     unit: Optional[str] = None
-    quantity_in_stock: int = 0
+    quantity_in_stock: int = Field(default=0, ge=0)
     reorder_level: int = 0
     batch_number: Optional[str] = None
     expiration_date: Optional[str] = None
@@ -19,7 +19,7 @@ class SupplyUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     unit: Optional[str] = None
-    quantity_in_stock: Optional[int] = None
+    quantity_in_stock: Optional[int] = Field(default=None, ge=0)
     reorder_level: Optional[int] = None
     batch_number: Optional[str] = None
     expiration_date: Optional[str] = None
@@ -29,7 +29,7 @@ class SupplyUpdate(BaseModel):
     is_available: Optional[bool] = None
 
 class SupplyStockUpdateRequest(BaseModel):
-    quantity: int
+    quantity: int = Field(ge=0)
     operation: Literal["set", "increment", "decrement"] = "set"
 
 class SupplyResponse(BaseModel):

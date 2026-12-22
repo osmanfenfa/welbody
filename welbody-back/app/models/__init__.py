@@ -10,6 +10,7 @@ from app.models.consultation import Consultation
 from app.models.drug import Drug
 from app.models.lab import LabRequest, LabResult
 from app.models.prescription import Prescription
+from app.models.refresh_token import RefreshToken
 from app.models.supply import Supply
 from app.models.triage import Triage
 
@@ -26,6 +27,7 @@ __all__ = [
     "LabResult",
     "Patient",
     "Prescription",
+    "RefreshToken",
     "Supply",
     "Triage",
     "User",

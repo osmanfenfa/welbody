@@ -23,7 +23,7 @@ function UserForm({ initial, onSave, onCancel, loading }) {
             {ROLES.map(r => <option key={r} value={r}>{r.replace('_',' ')}</option>)}
           </select>
         </div>
-        {!initial && <div className="md:col-span-2"><label className="label">Password</label><input className="input" type="password" value={f.password} onChange={set('password')} required={!initial} /></div>}
+        {!initial && <div className="md:col-span-2"><label className="label">Password</label><input className="input" type="password" minLength={8} value={f.password} onChange={set('password')} required={!initial} /></div>}
       </div>
       <div className="flex gap-3 pt-2">
         <button type="submit" disabled={loading} className="btn-primary">{loading ? 'Saving…' : 'Save'}</button>

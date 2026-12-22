@@ -4,7 +4,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 class AdminSignupRequest(BaseModel):
     username: str = Field(min_length=3, max_length=100)
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     email: Optional[EmailStr] = None
     full_name: Optional[str] = None
     hospital_name: str = Field(min_length=2, max_length=200, description="Name of the hospital / clinic")
@@ -14,10 +14,10 @@ class AdminLoginRequest(BaseModel):
     password: str
 
 class AuthResponse(BaseModel):
+    """Returned by every login/refresh. The refresh token is set as an httpOnly cookie, never in the body."""
     access_token: str
-    refresh_token: Optional[str] = None
     token_type: str = "bearer"
-    expires_in: Optional[int] = None
+    expires_in: int
     user_id: str
     username: str
     role: str
@@ -26,7 +26,7 @@ class AuthResponse(BaseModel):
 
 class AdminUserCreateRequest(BaseModel):
     username: str = Field(min_length=3, max_length=100)
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     role: str
     email: Optional[EmailStr] = None
     full_name: Optional[str] = None
@@ -36,7 +36,7 @@ class AdminUserUpdateRequest(BaseModel):
     role: Optional[str] = None
     email: Optional[EmailStr] = None
     full_name: Optional[str] = None
-    password: Optional[str] = Field(default=None, min_length=6, max_length=128)
+    password: Optional[str] = Field(default=None, min_length=8, max_length=128)
     is_active: Optional[bool] = None
 
 class RoleAssignmentRequest(BaseModel):
@@ -70,6 +70,8 @@ class AuditLogResponse(BaseModel):
     username: Optional[str]
     endpoint: Optional[str]
     method: Optional[str]
+    status_code: Optional[int] = None
+    ip_address: Optional[str] = None
     details: Optional[str]
     created_at: datetime
 
