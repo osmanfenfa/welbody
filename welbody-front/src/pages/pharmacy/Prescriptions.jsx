@@ -1,119 +1,118 @@
 import { useState, useEffect, useCallback } from 'react'
-import { listPatients } from '../../api/patients'
-import { getPatientMeds, dispensePrescription } from '../../api/pharmacy'
+import { Search, CheckCircle, Pill, AlertTriangle } from 'lucide-react'
+import { prescriptionQueue, dispensePrescription, pharmacySummary } from '../../api/pharmacy'
 import Badge from '../../components/Badge'
+import StatCard from '../../components/StatCard'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
-import { Search, CheckCircle, Pill } from 'lucide-react'
+import { fmtDateTime } from '../../utils/dates'
+import { errorMessage } from '../../utils/files'
+
+const VIEWS = [
+  { key: 'pending', label: 'To dispense' },
+  { key: 'dispensed', label: 'Dispensed' },
+  { key: 'all', label: 'All' },
+]
 
 export default function Prescriptions() {
-  const [patients, setPatients] = useState([])
+  const [view, setView] = useState('pending')
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState(null)
-  const [meds, setMeds] = useState([])
-  const [loadingPatients, setLoadingPatients] = useState(true)
-  const [loadingMeds, setLoadingMeds] = useState(false)
+  const [items, setItems] = useState([])
+  const [total, setTotal] = useState(0)
+  const [summary, setSummary] = useState(null)
+  const [loading, setLoading] = useState(true)
   const [dispensing, setDispensing] = useState(null)
+  const [message, setMessage] = useState(null)
 
-  useEffect(() => {
-    listPatients({ limit: 100 }).then(r => setPatients(r.data.patients || [])).finally(() => setLoadingPatients(false))
-  }, [])
+  const load = useCallback(() => {
+    setLoading(true)
+    Promise.all([prescriptionQueue({ status: view, q: search || undefined }), pharmacySummary()])
+      .then(([q, s]) => { setItems(q.data.prescriptions || []); setTotal(q.data.total || 0); setSummary(s.data) })
+      .finally(() => setLoading(false))
+  }, [view, search])
 
-  const loadMeds = useCallback((patient) => {
-    setSelected(patient)
-    setLoadingMeds(true)
-    getPatientMeds(patient.patient_id)
-      .then(r => setMeds(r.data?.medications || r.data?.prescriptions || []))
-      .finally(() => setLoadingMeds(false))
-  }, [])
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t) }, [load])
 
-  const handleDispense = async (prescriptionId) => {
-    setDispensing(prescriptionId)
-    try { await dispensePrescription(prescriptionId); loadMeds(selected) }
-    catch(e) { alert(e.response?.data?.detail || 'Dispense failed') }
-    finally { setDispensing(null) }
+  const handleDispense = async (rx) => {
+    setDispensing(rx.prescription_id); setMessage(null)
+    try {
+      const { data } = await dispensePrescription(rx.prescription_id)
+      setMessage({ ok: true, text: `Dispensed ${data.quantity} × ${rx.medication_name} to ${rx.patient_name}. ${data.remaining} left in stock.` })
+      load()
+    } catch (e) {
+      setMessage({ ok: false, text: errorMessage(e, 'Dispense failed') })
+    } finally { setDispensing(null) }
   }
 
-  const filtered = patients.filter(p =>
-    `${p.first_name} ${p.last_name}`.toLowerCase().includes(search.toLowerCase()) ||
-    p.patient_id.toLowerCase().includes(search.toLowerCase())
-  )
-
   return (
-    <div className="flex flex-col md:flex-row gap-4 h-full">
-      {/* Patient list panel */}
-      <div className="w-full md:w-72 shrink-0">
-        <div className="relative mb-3">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-          <input className="input pl-9" placeholder="Search patients…" value={search} onChange={e => setSearch(e.target.value)} />
+    <div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <StatCard label="Waiting to dispense" value={summary?.pending} icon={Pill} color="primary" />
+        <StatCard label="Dispensed today" value={summary?.dispensed_today} icon={CheckCircle} color="green" />
+        <StatCard label="Drugs at or below reorder level" value={summary?.low_stock} icon={AlertTriangle} color="orange" />
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+        <div className="flex gap-2">
+          {VIEWS.map(v => (
+            <button key={v.key} onClick={() => setView(v.key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${view === v.key ? 'bg-primary-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+              {v.label}
+            </button>
+          ))}
         </div>
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <input className="input pl-9" placeholder="Search patient, medication or prescription ID…" value={search} onChange={e => setSearch(e.target.value)} />
+        </div>
+      </div>
+
+      {message && (
+        <p className={`text-sm rounded-lg px-3 py-2 mb-4 border ${message.ok ? 'text-green-700 bg-green-50 border-green-200' : 'text-red-600 bg-red-50 border-red-200'}`}>{message.text}</p>
+      )}
+
+      {loading ? <PageLoader /> : (
         <div className="card overflow-hidden">
-          {loadingPatients ? <PageLoader /> : (
-            <div className="divide-y divide-slate-100 max-h-[70vh] overflow-y-auto">
-              {filtered.length === 0 && <EmptyState title="No patients" />}
-              {filtered.map(p => (
-                <button key={p.patient_id} onClick={() => loadMeds(p)}
-                  className={`w-full text-left px-4 py-3 transition-colors ${selected?.patient_id === p.patient_id ? 'bg-primary-50 border-r-2 border-primary-600' : 'hover:bg-slate-50'}`}>
-                  <p className="text-sm font-medium text-slate-900">{p.first_name} {p.last_name}</p>
-                  <p className="text-xs text-slate-400 font-mono">{p.patient_id}</p>
-                </button>
+          <div className="px-5 py-3 border-b border-slate-100 text-xs text-slate-500">{total} prescription{total !== 1 ? 's' : ''}</div>
+          {items.length === 0 ? (
+            <EmptyState title={view === 'pending' ? 'Nothing waiting to be dispensed' : 'No prescriptions'}
+              description={view === 'pending' ? 'New prescriptions from doctors appear here.' : ''} />
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {items.map(m => (
+                <div key={m.prescription_id} className="px-5 py-4 flex flex-col md:flex-row md:items-start justify-between gap-4">
+                  <div className="flex gap-3 min-w-0">
+                    <div className="p-2 bg-primary-50 rounded-lg shrink-0 mt-0.5"><Pill className="h-4 w-4 text-primary-600" /></div>
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900 text-sm">{m.medication_name} <span className="text-slate-500 font-normal">· {m.dose}</span></p>
+                      <p className="text-xs text-slate-500">{m.route} · {m.frequency?.replace(/_/g, ' ')}{m.duration ? ` · ${m.duration}` : ''} · qty {m.total_quantity || 1}</p>
+                      {m.instructions && <p className="text-xs text-slate-500 mt-0.5">{m.instructions}</p>}
+                      <p className="text-xs text-slate-700 mt-1.5">
+                        <span className="font-medium">{m.patient_name}</span> <span className="font-mono text-slate-400">{m.patient_id}</span>
+                      </p>
+                      {m.allergies && <p className="text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded inline-block mt-1">⚠ Allergies: {m.allergies}</p>}
+                      <p className="text-xs text-slate-400 mt-0.5">Prescribed by {m.doctor_name} · {fmtDateTime(m.prescribed_date)}{m.dispensed_date ? ` · dispensed ${fmtDateTime(m.dispensed_date)}` : ''}</p>
+                    </div>
+                  </div>
+                  <div className="flex md:flex-col items-center md:items-end gap-2 shrink-0">
+                    <Badge status={m.status} />
+                    {(m.status === 'issued' || m.status === 'draft') && (
+                      <>
+                        <span className={`text-xs ${m.in_stock == null ? 'text-red-600' : m.in_stock > 0 ? 'text-slate-500' : 'text-red-600'}`}>
+                          {m.in_stock == null ? 'Not in inventory' : `${m.in_stock} in stock`}
+                        </span>
+                        <button onClick={() => handleDispense(m)} disabled={dispensing === m.prescription_id} className="btn-primary text-xs py-1.5">
+                          <CheckCircle className="h-3 w-3" />{dispensing === m.prescription_id ? 'Dispensing…' : 'Dispense'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
               ))}
             </div>
           )}
         </div>
-      </div>
-
-      {/* Prescriptions panel */}
-      <div className="flex-1 min-w-0">
-        {!selected ? (
-          <div className="card h-48 flex items-center justify-center text-slate-400 text-sm">
-            Select a patient to view prescriptions
-          </div>
-        ) : loadingMeds ? <PageLoader /> : (
-          <div className="card overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold text-slate-900">{selected.first_name} {selected.last_name}</h2>
-                <p className="text-xs text-slate-400 font-mono">{selected.patient_id}</p>
-              </div>
-              <span className="text-xs text-slate-400">{meds.length} prescription{meds.length !== 1 ? 's' : ''}</span>
-            </div>
-            {meds.length === 0 ? <EmptyState title="No prescriptions for this patient" /> : (
-              <div className="divide-y divide-slate-100">
-                {meds.map((m, i) => (
-                  <div key={i} className="px-5 py-4 flex items-start justify-between gap-4">
-                    <div className="flex gap-3 min-w-0">
-                      <div className="p-2 bg-primary-50 rounded-lg shrink-0 mt-0.5">
-                        <Pill className="h-4 w-4 text-primary-600" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-900 text-sm">{m.medication_name}</p>
-                        <p className="text-xs text-slate-500">{m.dose} · {m.route} · {m.frequency?.replace(/_/g,' ')}</p>
-                        {m.duration && <p className="text-xs text-slate-400">Duration: {m.duration}</p>}
-                        {m.special_instructions && <p className="text-xs text-slate-400">{m.special_instructions}</p>}
-                        <p className="text-xs text-slate-300 mt-0.5">Dr. {m.doctor_name}</p>
-                      </div>
-                    </div>
-                    <div className="flex flex-col items-end gap-2 shrink-0">
-                      <Badge status={m.status} />
-                      {(m.status === 'issued' || m.status === 'draft') && (
-                        <button
-                          onClick={() => handleDispense(m.prescription_id)}
-                          disabled={dispensing === m.prescription_id}
-                          className="btn-primary text-xs py-1.5"
-                        >
-                          <CheckCircle className="h-3 w-3" />
-                          {dispensing === m.prescription_id ? 'Dispensing…' : 'Dispense'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   )
 }

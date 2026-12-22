@@ -15,6 +15,14 @@ import Appointments from './pages/appointments/Appointments'
 import AdminUsers from './pages/admin/Users'
 import AdminDepartments from './pages/admin/Departments'
 import AuditLogs from './pages/admin/AuditLogs'
+import Analytics from './pages/admin/Analytics'
+import DataExport from './pages/admin/DataExport'
+import IdCards from './pages/admin/IdCards'
+import CareAssignments from './pages/admin/CareAssignments'
+import FeedbackInbox from './pages/admin/FeedbackInbox'
+import LabTests from './pages/admin/LabTests'
+import Feedback from './pages/Feedback'
+import BadgeLogin from './pages/BadgeLogin'
 import { PageLoader } from './components/LoadingSpinner'
 import './App.css'
 
@@ -33,6 +41,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login"  element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login />} />
       <Route path="/signup" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Signup />} />
+      <Route path="/badge-login" element={<BadgeLogin />} />
       <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
       <Route path="/patients" element={<ProtectedRoute roles={['DOCTOR','ATTENDING_DOCTOR','TRIAGE']}><PatientsList /></ProtectedRoute>} />
       <Route path="/patients/register" element={<ProtectedRoute roles={['TRIAGE']}><PatientRegister /></ProtectedRoute>} />
@@ -45,6 +54,13 @@ function AppRoutes() {
       <Route path="/admin/users" element={<ProtectedRoute roles={['ADMIN']}><AdminUsers /></ProtectedRoute>} />
       <Route path="/admin/departments" element={<ProtectedRoute roles={['ADMIN']}><AdminDepartments /></ProtectedRoute>} />
       <Route path="/admin/audit" element={<ProtectedRoute roles={['ADMIN']}><AuditLogs /></ProtectedRoute>} />
+      <Route path="/admin/analytics" element={<ProtectedRoute roles={['ADMIN']}><Analytics /></ProtectedRoute>} />
+      <Route path="/admin/export" element={<ProtectedRoute roles={['ADMIN']}><DataExport /></ProtectedRoute>} />
+      <Route path="/admin/id-cards" element={<ProtectedRoute roles={['ADMIN']}><IdCards /></ProtectedRoute>} />
+      <Route path="/admin/assignments" element={<ProtectedRoute roles={['ADMIN','DOCTOR']}><CareAssignments /></ProtectedRoute>} />
+      <Route path="/admin/feedback" element={<ProtectedRoute roles={['ADMIN']}><FeedbackInbox /></ProtectedRoute>} />
+      <Route path="/admin/lab-tests" element={<ProtectedRoute roles={['ADMIN']}><LabTests /></ProtectedRoute>} />
+      <Route path="/feedback" element={<ProtectedRoute roles={['DOCTOR','ATTENDING_DOCTOR','NURSE','SURGEON','TRIAGE','LAB_TECHNICIAN','PHARMACIST']}><Feedback /></ProtectedRoute>} />
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

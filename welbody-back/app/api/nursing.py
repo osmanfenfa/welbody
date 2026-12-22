@@ -4,7 +4,7 @@ from typing import Literal, Optional
 from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.core.security import normalize_role
@@ -54,7 +54,9 @@ def _staff_scope_query(db: Session, current_user: dict, hospital_id: Optional[st
     names = [value for value in [db_user.full_name, db_user.username] if value]
     matchers = [Assignment.staff_id == db_user.user_id]
     if names:
-        matchers.append(Assignment.staff_name.in_(names))
+        # Older assignments were made by typed name only; a name never matches an
+        # assignment that names a different staff account.
+        matchers.append(and_(Assignment.staff_id.is_(None), Assignment.staff_name.in_(names)))
     return query.filter(Assignment.staff_role == staff_role).filter(or_(*matchers))
 
 def _patient_or_404(db: Session, patient_id: str, hospital_id: Optional[str] = None) -> Patient:
@@ -185,6 +187,7 @@ def assigned_patient_record(
             "gender": patient.gender,
             "phone": patient.phone,
             "address": patient.address,
+            "allergies": patient.allergies,
             "notes": patient.notes,
         },
         "triage": {

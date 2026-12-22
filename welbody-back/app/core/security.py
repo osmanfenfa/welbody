@@ -7,8 +7,10 @@ The same lists are sent to the frontend at login so the UI can hide what the
 user cannot do, but the server never relies on the UI for enforcement.
 
 ADMIN is a system administrator (staff accounts, departments, inventory,
-scheduling, audit). It deliberately holds no clinical permissions: reading or
-writing clinical records, prescribing and dispensing belong to clinical roles.
+scheduling, audit, care-team assignments, analytics and data export). It holds no
+clinical permissions: writing clinical records, prescribing and dispensing belong
+to clinical roles. Analytics are aggregates; the data export is the one place an
+admin can read clinical rows, and every export is audit-logged.
 """
 from typing import Dict, FrozenSet, Set
 
@@ -25,7 +27,10 @@ SYSTEM_ROLES: Set[str] = {
 
 STAFF_ROLES: Set[str] = SYSTEM_ROLES - {"ADMIN"}
 
-_EVERY_STAFF_MEMBER = ["department.read", "appointment.read"]
+# Every account, admin included.
+_EVERYONE = ["department.read", "appointment.read", "staff.directory.read"]
+# Every clinical and support account (not ADMIN): they send complaints/suggestions to the admin.
+_EVERY_STAFF_MEMBER = [*_EVERYONE, "feedback.create"]
 
 ROLE_PERMISSIONS: Dict[str, list[str]] = {
     "ADMIN": [
@@ -36,16 +41,29 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "admin.role.manage",
         "admin.audit.read",
         "admin.department.manage",
+        "admin.analytics.read",
+        "admin.data.export",
+        "admin.feedback.manage",
+        "admin.badge.manage",
         "appointment.manage",
+        "patient.lookup",
+        "assignment.create",
+        "assignment.read",
+        "lab.catalog.read",
+        "lab.catalog.manage",
         "inventory.drug.read",
         "inventory.drug.manage",
         "inventory.drug.update_stock",
         "inventory.supply.read",
         "inventory.supply.manage",
-        *_EVERY_STAFF_MEMBER,
+        *_EVERYONE,
     ],
     "DOCTOR": [
         "patient.read",
+        "patient.lookup",
+        "report.generate",
+        "formulary.read",
+        "lab.catalog.read",
         "consultation.create",
         "consultation.read",
         "lab.request.create",
@@ -60,6 +78,8 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
     ],
     "ATTENDING_DOCTOR": [
         "patient.read",
+        "report.generate",
+        "lab.catalog.read",
         "consultation.read",
         "lab.request.read",
         "lab.result.read",
@@ -84,12 +104,14 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "patient.create",
         "patient.read",
         "patient.update",
+        "patient.lookup",
         "patient.card.print",
         "appointment.manage",
         *_EVERY_STAFF_MEMBER,
     ],
     "LAB_TECHNICIAN": [
         "lab.queue.read",
+        "lab.catalog.read",
         "lab.request.update.status",
         "lab.result.create",
         *_EVERY_STAFF_MEMBER,
@@ -99,6 +121,7 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "inventory.drug.manage",
         "inventory.drug.update_stock",
         "prescription.read",
+        "prescription.queue.read",
         "prescription.dispense",
         "medication.list.print",
         *_EVERY_STAFF_MEMBER,

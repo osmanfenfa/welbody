@@ -21,6 +21,8 @@ const statusMap = {
   issued: 'blue', dispensed: 'green', draft: 'gray',
   // assignment
   active: 'green',
+  // feedback
+  open: 'yellow', in_review: 'blue', resolved: 'green', dismissed: 'gray',
   // roles
   ADMIN: 'purple', DOCTOR: 'blue', NURSE: 'teal', SURGEON: 'orange',
   TRIAGE: 'yellow', LAB_TECHNICIAN: 'blue', PHARMACIST: 'green',

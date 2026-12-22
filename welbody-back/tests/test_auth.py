@@ -113,7 +113,7 @@ def test_legacy_header_impersonation_route_is_gone(client):
 
 def test_every_non_public_route_requires_a_token(app, client):
     """Guard against new endpoints being added without authentication."""
-    public = {"/", "/health", "/auth/login", "/auth/refresh", "/auth/logout", "/admin/login", "/admin/signup",
+    public = {"/", "/health", "/auth/login", "/auth/badge-login", "/auth/refresh", "/auth/logout", "/admin/login", "/admin/signup",
               "/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
     unprotected = []
     for route in app.routes:

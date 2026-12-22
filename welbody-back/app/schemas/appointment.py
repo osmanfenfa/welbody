@@ -1,7 +1,14 @@
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from app.models.appointment import AppointmentStatus, AppointmentType
+
+
+def _naive_utc(v: datetime) -> datetime:
+    """Store times as naive UTC, like every DateTime column. Browsers send '...Z' (aware) values."""
+    if v.tzinfo is not None:
+        v = v.astimezone(timezone.utc).replace(tzinfo=None)
+    return v
 
 
 class AppointmentCreate(BaseModel):
@@ -17,6 +24,7 @@ class AppointmentCreate(BaseModel):
     @field_validator("scheduled_date")
     @classmethod
     def scheduled_date_must_be_future(cls, v: datetime) -> datetime:
+        v = _naive_utc(v)
         if v <= datetime.utcnow():
             raise ValueError("Appointment must be scheduled in the future")
         return v
@@ -34,7 +42,10 @@ class AppointmentUpdate(BaseModel):
     @field_validator("scheduled_date")
     @classmethod
     def scheduled_date_must_be_future(cls, v: Optional[datetime]) -> Optional[datetime]:
-        if v is not None and v <= datetime.utcnow():
+        if v is None:
+            return v
+        v = _naive_utc(v)
+        if v <= datetime.utcnow():
             raise ValueError("Appointment must be scheduled in the future")
         return v
 
@@ -47,7 +58,9 @@ class AppointmentStatusUpdate(BaseModel):
 class AppointmentResponse(BaseModel):
     appointment_id: str
     patient_id: str
+    patient_name: Optional[str] = None
     doctor_id: Optional[str] = None
+    doctor_name: Optional[str] = None
     department_id: Optional[str] = None
     appointment_type: AppointmentType
     status: AppointmentStatus

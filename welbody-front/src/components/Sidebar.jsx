@@ -1,19 +1,34 @@
 import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Building2, ClipboardList, Stethoscope,
-  FlaskConical, Pill, Calendar, Heart, Activity, FileText, X, ShieldCheck
+  FlaskConical, Pill, Calendar, Activity, FileText, X, ShieldCheck,
+  BarChart3, Download, IdCard, MessageSquare, TestTubes
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import Logo from './Logo'
 
 const navByRole = {
   ADMIN: [
     { to: '/dashboard',    icon: LayoutDashboard, label: 'Dashboard' },
+    { to: '/admin/analytics', icon: BarChart3,     label: 'Analytics' },
     { to: '/admin/users',  icon: Users,            label: 'Staff Users' },
+    { to: '/admin/id-cards', icon: IdCard,         label: 'Staff ID Cards' },
     { to: '/admin/departments', icon: Building2,   label: 'Departments' },
     { to: '/appointments', icon: Calendar,         label: 'Appointments' },
+    { to: '/admin/assignments', icon: ClipboardList, label: 'Care Assignments' },
+    { to: '/admin/lab-tests', icon: TestTubes,     label: 'Lab Tests' },
+    { to: '/drugs',        icon: FileText,         label: 'Drug Inventory' },
+    { to: '/admin/feedback', icon: MessageSquare,  label: 'Complaints & Ideas' },
+    { to: '/admin/export', icon: Download,         label: 'Export Data' },
     { to: '/admin/audit',  icon: ShieldCheck,      label: 'Audit Logs' },
   ],
   DOCTOR: [
+    { to: '/dashboard',    icon: LayoutDashboard,  label: 'Dashboard' },
+    { to: '/patients',     icon: Users,            label: 'Patients' },
+    { to: '/appointments', icon: Calendar,         label: 'Appointments' },
+    { to: '/admin/assignments', icon: ClipboardList, label: 'Care Assignments' },
+  ],
+  ATTENDING_DOCTOR: [
     { to: '/dashboard',    icon: LayoutDashboard,  label: 'Dashboard' },
     { to: '/patients',     icon: Users,            label: 'Patients' },
     { to: '/appointments', icon: Calendar,         label: 'Appointments' },
@@ -67,7 +82,11 @@ function NavItem({ to, icon: Icon, label, onClick }) {
 
 export default function Sidebar({ open, onClose }) {
   const { user } = useAuth()
-  const items = navByRole[user?.role] || []
+  const base = navByRole[user?.role] || []
+  // Every staff member (not the admin, who receives them) can send complaints and suggestions.
+  const items = user?.role && user.role !== 'ADMIN'
+    ? [...base, { to: '/feedback', icon: MessageSquare, label: 'Complaints & Ideas' }]
+    : base
 
   return (
     <>
@@ -83,9 +102,7 @@ export default function Sidebar({ open, onClose }) {
         {/* Logo */}
         <div className="flex items-center justify-between px-5 py-5 border-b border-slate-700">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 bg-primary-600 rounded-lg">
-              <Heart className="h-5 w-5 text-white" />
-            </div>
+            <Logo tone="dark" className="h-7 w-auto" />
             <span className="text-white font-bold text-lg tracking-tight">Welbody</span>
           </div>
           <button onClick={onClose} className="lg:hidden text-slate-400 hover:text-white p-1">

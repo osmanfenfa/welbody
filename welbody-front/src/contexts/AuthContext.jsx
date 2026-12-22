@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react'
-import { login as apiLogin, logout as apiLogout, adminSignup as apiSignup } from '../api/auth'
+import { login as apiLogin, logout as apiLogout, adminSignup as apiSignup, badgeLogin as apiBadgeLogin } from '../api/auth'
 import { refreshSession, setAccessToken, setSessionExpiredHandler } from '../api/client'
 
 const AuthContext = createContext(null)
@@ -41,6 +41,11 @@ export function AuthProvider({ children }) {
     return startSession(data)
   }, [startSession])
 
+  const loginWithBadge = useCallback(async (token) => {
+    const { data } = await apiBadgeLogin(token)
+    return startSession(data)
+  }, [startSession])
+
   const signup = useCallback(async (payload) => {
     const { data } = await apiSignup(payload)
     return startSession(data)
@@ -59,7 +64,7 @@ export function AuthProvider({ children }) {
   const can = useCallback((permission) => !!user?.permissions?.includes(permission), [user])
 
   return (
-    <AuthContext.Provider value={{ user, login: loginFn, signup, logout, hasRole, can, restoring, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, login: loginFn, loginWithBadge, signup, logout, hasRole, can, restoring, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   )

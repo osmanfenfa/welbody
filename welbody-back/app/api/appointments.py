@@ -26,26 +26,42 @@ def _get_or_404(db: Session, appointment_id: str, hospital_id: str) -> Appointme
     return appt
 
 
-def _check_conflict(db: Session, doctor_id: str, scheduled_date: datetime, duration_minutes: int, exclude_id: Optional[str] = None):
-    """Raise 409 if the doctor already has an overlapping appointment."""
+MAX_DURATION = timedelta(minutes=480)  # AppointmentCreate caps duration_minutes at 480
+
+
+def _check_conflict(db: Session, hospital_id: str, doctor_id: str, scheduled_date: datetime, duration_minutes: int,
+                    exclude_id: Optional[str] = None):
+    """Raise 409 if the doctor already has an appointment overlapping [start, start + duration)."""
     end_time = scheduled_date + timedelta(minutes=duration_minutes)
-    query = (
-        db.query(Appointment)
-        .filter(
-            Appointment.doctor_id == doctor_id,
-            Appointment.status.notin_([AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW]),
-            Appointment.scheduled_date < end_time,
-            (Appointment.scheduled_date + timedelta(minutes=30)) > scheduled_date,
-        )
+    # Narrow in SQL to bookings that start in a window that could overlap, then compare
+    # each booking's own duration in Python (date arithmetic differs between databases).
+    query = db.query(Appointment).filter(
+        Appointment.hospital_id == hospital_id,
+        Appointment.doctor_id == doctor_id,
+        Appointment.status.notin_([AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW, AppointmentStatus.COMPLETED]),
+        Appointment.scheduled_date < end_time,
+        Appointment.scheduled_date > scheduled_date - MAX_DURATION,
     )
     if exclude_id:
         query = query.filter(Appointment.appointment_id != exclude_id)
-    conflict = query.first()
-    if conflict:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Doctor already has an appointment at {conflict.scheduled_date.isoformat()} (ID: {conflict.appointment_id})",
-        )
+    for other in query.all():
+        other_end = other.scheduled_date + timedelta(minutes=other.duration_minutes or 30)
+        if other.scheduled_date < end_time and other_end > scheduled_date:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"This doctor is already booked from {other.scheduled_date:%Y-%m-%d %H:%M} "
+                       f"to {other_end:%H:%M} (appointment {other.appointment_id})",
+            )
+
+
+def _active_doctor(db: Session, hospital_id: str, doctor_id: str) -> User:
+    doctor = db.query(User).filter(
+        User.user_id == doctor_id, User.role.in_(["DOCTOR", "ATTENDING_DOCTOR"]),
+        User.hospital_id == hospital_id, User.is_active == True,  # noqa: E712
+    ).first()
+    if not doctor:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found or inactive")
+    return doctor
 
 
 @router.post("", response_model=AppointmentResponse, status_code=status.HTTP_201_CREATED)
@@ -55,16 +71,13 @@ def create_appointment(
     current_user: dict = Depends(require_permission("appointment.manage")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    """Book a new appointment. Accessible by ADMIN, DOCTOR, TRIAGE."""
+    """Book a new appointment (ADMIN, DOCTOR, TRIAGE)."""
     patient = db.query(Patient).filter(Patient.patient_id == payload.patient_id, Patient.hospital_id == hospital_id).first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
-    doctor = db.query(User).filter(User.user_id == payload.doctor_id, User.role == "DOCTOR", User.hospital_id == hospital_id, User.is_active == True).first()  # noqa: E712
-    if not doctor:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found or inactive")
-
-    _check_conflict(db, payload.doctor_id, payload.scheduled_date, payload.duration_minutes)
+    doctor = _active_doctor(db, hospital_id, payload.doctor_id)
+    _check_conflict(db, hospital_id, payload.doctor_id, payload.scheduled_date, payload.duration_minutes)
 
     appt = Appointment(
         appointment_id=f"APT-{uuid4().hex[:8].upper()}",
@@ -191,15 +204,13 @@ def update_appointment(
         )
 
     if payload.doctor_id is not None:
-        doctor = db.query(User).filter(User.user_id == payload.doctor_id, User.role == "DOCTOR", User.is_active == True).first()  # noqa: E712
-        if not doctor:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found or inactive")
+        _active_doctor(db, hospital_id, payload.doctor_id)
         appt.doctor_id = payload.doctor_id
 
     new_date = payload.scheduled_date or appt.scheduled_date
     new_duration = payload.duration_minutes or appt.duration_minutes
-    if payload.scheduled_date or payload.doctor_id:
-        _check_conflict(db, appt.doctor_id, new_date, new_duration, exclude_id=appointment_id)
+    if payload.scheduled_date or payload.doctor_id or payload.duration_minutes:
+        _check_conflict(db, hospital_id, appt.doctor_id, new_date, new_duration, exclude_id=appointment_id)
 
     if payload.scheduled_date is not None:
         appt.scheduled_date = payload.scheduled_date

@@ -1,13 +1,15 @@
 import json
 from datetime import datetime
 from typing import List, Literal, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.db.tenant import system_access
-from app.models.assignment import Assignment, AssignmentStatus, StaffRole
+from app.models.assignment import Assignment
+from app.models.hospital import Hospital
+from app.models.lab_test_type import LabTestType
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.lab import LabRequest, LabResult, TestStatus
 from app.models.patient import Patient
@@ -17,13 +19,16 @@ from app.models.user import User
 from app.schemas.consultation import ConsultationCreateRequest, ConsultationResponse
 from app.schemas.lab import LabRequestCreateRequest, LabRequestResponse, LabResultResponse
 from app.schemas.prescription import PrescriptionCreateRequest, PrescriptionResponse
+from app.services import assignment_service
+from app.services.audit_service import AuditService
+from app.utils.pdf_generator import generate_patient_report_pdf
 
 router = APIRouter(prefix="/doctor", tags=["doctor"])
 
 class AssignmentCreateRequest(BaseModel):
-    staff_name: str
-    staff_role: Literal["nurse", "surgeon"]
-    staff_id: Optional[str] = None
+    staff_id: str
+    staff_role: Optional[Literal["nurse", "surgeon"]] = None
+    staff_name: Optional[str] = None  # ignored: the name is taken from the staff account
     specialty: Optional[str] = None
     task_description: Optional[str] = None
     care_instructions: Optional[str] = None
@@ -34,6 +39,7 @@ class AssignmentCreateRequest(BaseModel):
 class AssignmentResponse(BaseModel):
     assignment_id: str
     patient_id: str
+    patient_name: Optional[str] = None
     staff_name: str
     staff_id: Optional[str] = None
     staff_role: str
@@ -173,7 +179,9 @@ def get_patient_record(
         "gender": patient.gender,
         "phone": patient.phone,
         "address": patient.address,
+        "allergies": patient.allergies,
         "notes": patient.notes,
+        "created_at": patient.created_at,
         "latest_triage": _parse_triage(_latest_triage(db, patient.patient_id)),
     }
 
@@ -186,11 +194,12 @@ def create_consultation(
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
-    doctor_name, doctor_specialty, _ = _doctor_profile(db, current_user)
+    doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
     consultation = Consultation(
         patient_id=patient_id,
         hospital_id=hospital_id,
         doctor_name=doctor_name,
+        doctor_id=doctor_id,
         doctor_specialty=payload.doctor_specialty or doctor_specialty,
         consultation_type=payload.consultation_type,
         status=ConsultationStatus.COMPLETED,
@@ -234,16 +243,27 @@ def request_lab_test(
     hospital_id: str = Depends(get_hospital_id),
 ):
     _get_patient_or_404(db, patient_id, hospital_id)
-    doctor_name, doctor_specialty, _ = _doctor_profile(db, current_user)
+    doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
+    test_type, test_code = payload.test_type, payload.test_code
+    if payload.test_type_id is not None:
+        # The shared catalog plus this hospital's own tests (RLS hides other hospitals').
+        catalog = db.query(LabTestType).filter(
+            LabTestType.id == payload.test_type_id, LabTestType.is_active == True,  # noqa: E712
+            or_(LabTestType.hospital_id.is_(None), LabTestType.hospital_id == hospital_id),
+        ).first()
+        if not catalog:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown lab test")
+        test_type, test_code = catalog.name, catalog.code
     lab_request = LabRequest(
         request_id=_generate_id(db, LabRequest.request_id, "LAB"),
         patient_id=patient_id,
         hospital_id=hospital_id,
         doctor_name=doctor_name,
+        doctor_id=doctor_id,
         doctor_specialty=payload.doctor_specialty or doctor_specialty,
-        test_type=payload.test_type,
+        test_type=test_type,
         test_description=payload.test_description,
-        test_code=payload.test_code,
+        test_code=test_code,
         priority=payload.priority,
         status=TestStatus.REQUESTED,
         clinical_indication=payload.clinical_indication,
@@ -293,35 +313,13 @@ def assign_staff_to_patient(
     current_user: dict = Depends(require_permission("assignment.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id, hospital_id)
-    if payload.staff_id:
-        staff = db.query(User).filter(User.user_id == payload.staff_id, User.hospital_id == hospital_id).first()
-        if not staff or not staff.is_active or (staff.role or "").upper() != payload.staff_role.upper():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"staff_id must be an active {payload.staff_role} in your hospital",
-            )
-    doctor_name, _, _ = _doctor_profile(db, current_user)
-    assignment = Assignment(
-        assignment_id=_generate_id(db, Assignment.assignment_id, "ASN"),
-        patient_id=patient_id,
-        hospital_id=hospital_id,
-        staff_name=payload.staff_name,
-        staff_id=payload.staff_id,
-        staff_role=StaffRole(payload.staff_role),
-        specialty=payload.specialty,
-        assigning_doctor=doctor_name,
-        status=AssignmentStatus.ACTIVE,
-        task_description=payload.task_description,
-        care_instructions=payload.care_instructions,
-        special_notes=payload.special_notes,
-        start_date=payload.start_date,
-        end_date=payload.end_date,
+    assignment = assignment_service.create_assignment(
+        db, hospital_id, current_user, patient_id, payload.staff_id,
+        expected_role=payload.staff_role, specialty=payload.specialty,
+        task_description=payload.task_description, care_instructions=payload.care_instructions,
+        special_notes=payload.special_notes, start_date=payload.start_date, end_date=payload.end_date,
     )
-    db.add(assignment)
-    db.commit()
-    db.refresh(assignment)
-    return assignment
+    return assignment_service.serialize(assignment)
 
 @router.get("/patients/{patient_id}/assignments", response_model=List[AssignmentResponse])
 def list_assignments(
@@ -395,3 +393,35 @@ def list_prescriptions(
         .order_by(Prescription.prescribed_date.desc())
         .all()
     )
+
+@router.get("/patients/{patient_id}/report")
+def patient_report(
+    patient_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("report.generate")),
+    hospital_id: str = Depends(get_hospital_id),
+):
+    """A printable medical report (PDF) of the patient's record, generated by the doctor."""
+    patient = _get_patient_or_404(db, patient_id, hospital_id)
+    doctor_name, _, _ = _doctor_profile(db, current_user)
+    hospital = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
+
+    def rows(model, order_col):
+        return db.query(model).filter(model.patient_id == patient_id, model.hospital_id == hospital_id) \
+            .order_by(order_col.desc()).all()
+
+    pdf = generate_patient_report_pdf(
+        hospital_name=hospital.name if hospital else "Hospital",
+        patient=patient,
+        triage=_parse_triage(_latest_triage(db, patient_id)),
+        consultations=rows(Consultation, Consultation.consultation_date),
+        lab_results=rows(LabResult, LabResult.result_date),
+        lab_requests=rows(LabRequest, LabRequest.requested_date),
+        prescriptions=rows(Prescription, Prescription.prescribed_date),
+        assignments=rows(Assignment, Assignment.assigned_date),
+        generated_by=doctor_name,
+    )
+    AuditService.log_for_user(db, current_user, "PATIENT_REPORT_GENERATED", f"/doctor/patients/{patient_id}/report",
+                              "GET", f"Medical report for {patient_id}")
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{patient_id}-medical-report.pdf"'})

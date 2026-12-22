@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle, ChevronRight, ChevronLeft } from 'lucide-react'
-import { registerPatient } from '../../api/patients'
+import { CheckCircle, ChevronRight, ChevronLeft, Printer } from 'lucide-react'
+import { registerPatient, getPatientCard } from '../../api/patients'
+import { blobErrorMessage, errorMessage, openBlob } from '../../utils/files'
 
 const PRIORITIES = ['routine', 'urgent', 'emergency']
 
@@ -56,7 +57,7 @@ export default function PatientRegister() {
       const res = await registerPatient(payload)
       setDone(res.data)
     } catch (err) {
-      setErrors(err.response?.data?.detail || 'Registration failed. Please try again.')
+      setErrors(errorMessage(err, 'Registration failed. Please try again.'))
     } finally { setLoading(false) }
   }
 
@@ -69,8 +70,12 @@ export default function PatientRegister() {
         <h2 className="text-xl font-bold text-slate-900 mb-2">Patient Registered!</h2>
         <p className="text-slate-500 mb-1">Patient ID: <span className="font-mono font-bold text-slate-800">{done.patient?.patient_id || done.patient_id}</span></p>
         <p className="text-sm text-slate-400 mb-8">The patient has been registered and triage recorded.</p>
-        <div className="flex gap-3 justify-center">
-          <button onClick={() => navigate('/patients')} className="btn-primary">View All Patients</button>
+        <div className="flex gap-3 justify-center flex-wrap">
+          <button onClick={async () => {
+            try { openBlob(await getPatientCard(done.patient_id)) }
+            catch (e) { alert(await blobErrorMessage(e, 'Could not create the ID card')) }
+          }} className="btn-primary"><Printer className="h-4 w-4" /> Print ID Card</button>
+          <button onClick={() => navigate('/patients')} className="btn-secondary">View All Patients</button>
           <button onClick={() => { setDone(null); setStep(0); setPatient({ first_name:'',last_name:'',date_of_birth:'',gender:'male',phone:'',address:'',allergies:'',notes:'' }); setTriage({ priority:'routine',nurse_name:'',vital_signs:{blood_pressure:'',heart_rate:'',temperature:'',oxygen_saturation:''},assessment_notes:'',chief_complaint:'' }) }} className="btn-secondary">Register Another</button>
         </div>
       </div>

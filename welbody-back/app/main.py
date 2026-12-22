@@ -14,6 +14,12 @@ configure_logging(settings.LOG_LEVEL)
 
 import app.models  # noqa: E402,F401  (register all models)
 from app.api.admin import router as admin_router  # noqa: E402
+from app.api.analytics import router as analytics_router  # noqa: E402
+from app.api.assignments import router as assignments_router  # noqa: E402
+from app.api.badges import router as badges_router  # noqa: E402
+from app.api.directory import router as directory_router  # noqa: E402
+from app.api.feedback import router as feedback_router  # noqa: E402
+from app.api.lab_catalog import router as lab_catalog_router  # noqa: E402
 from app.api.appointments import router as appointments_router  # noqa: E402
 from app.api.auth import router as auth_router  # noqa: E402
 from app.api.departments import router as departments_router  # noqa: E402
@@ -34,7 +40,8 @@ logger = get_logger("welbody")
 # written to the audit log (who, what, when, from where, outcome).
 PHI_PATH_PREFIXES = (
     "/triage/", "/doctor/", "/nursing/", "/lab-technician/",
-    "/pharmacy/patients/", "/pharmacy/prescriptions/", "/appointments",
+    "/pharmacy/patients/", "/pharmacy/prescriptions", "/appointments",
+    "/care-assignments", "/directory/patients",
 )
 
 SECURITY_HEADERS = {
@@ -136,6 +143,7 @@ app.add_middleware(
 for router in (
     auth_router, admin_router, appointments_router, departments_router, doctor_router,
     inventory_router, laboratory_router, nursing_router, pharmacy_router, triage_router,
+    analytics_router, assignments_router, badges_router, directory_router, feedback_router, lab_catalog_router,
 ):
     app.include_router(router)
 

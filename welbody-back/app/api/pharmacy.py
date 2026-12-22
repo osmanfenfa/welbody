@@ -1,11 +1,14 @@
-from typing import List
+from datetime import datetime
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.patient import Patient
-from app.models.prescription import Prescription
+from app.models.drug import Drug
+from app.models.prescription import Prescription, PrescriptionStatus
 from app.schemas.pharmacy import (
     AvailabilityUpdateRequest,
     DrugCreate,
@@ -102,6 +105,96 @@ def update_availability(
     hid: str = Depends(get_hospital_id),
 ):
     return _drug_or_404(PharmacyService.update_availability(db, hid, drug_id, req.is_available))
+
+
+@router.get("/formulary")
+def formulary(
+    q: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("formulary.read")),
+    hid: str = Depends(get_hospital_id),
+):
+    """Drug names for the doctor's prescription form, so prescriptions match what the pharmacy stocks."""
+    query = db.query(Drug).filter(Drug.hospital_id == hid)
+    if q:
+        pattern = f"%{q.strip()}%"
+        query = query.filter(or_(Drug.name.ilike(pattern), Drug.generic_name.ilike(pattern)))
+    return {"drugs": [
+        {"name": d.name, "generic_name": d.generic_name, "strength": d.strength, "formulation": d.formulation,
+         "in_stock": (d.quantity_in_stock or 0) > 0 and d.is_available}
+        for d in query.order_by(Drug.name).limit(500)
+    ]}
+
+
+@router.get("/prescriptions")
+def prescription_queue(
+    status_filter: Literal["pending", "dispensed", "all"] = Query("pending", alias="status"),
+    q: Optional[str] = None,
+    skip: int = 0,
+    limit: int = Query(100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("prescription.queue.read")),
+    hid: str = Depends(get_hospital_id),
+):
+    """Every prescription doctors have issued in this hospital: the pharmacist's work queue."""
+    query = db.query(Prescription).options(joinedload(Prescription.patient)).filter(Prescription.hospital_id == hid)
+    if status_filter == "pending":
+        query = query.filter(Prescription.status.in_([PrescriptionStatus.ISSUED, PrescriptionStatus.DRAFT]))
+    elif status_filter == "dispensed":
+        query = query.filter(Prescription.status.in_([PrescriptionStatus.DISPENSED, PrescriptionStatus.COMPLETED]))
+    if q:
+        pattern = f"%{q.strip()}%"
+        query = query.join(Patient, Patient.patient_id == Prescription.patient_id).filter(or_(
+            Prescription.patient_id.ilike(pattern), Prescription.prescription_id.ilike(pattern),
+            Prescription.medication_name.ilike(pattern), Patient.first_name.ilike(pattern), Patient.last_name.ilike(pattern),
+        ))
+    total = query.count()
+    # Pending work oldest first (first come, first served); history newest first.
+    order = Prescription.prescribed_date.asc() if status_filter == "pending" else Prescription.prescribed_date.desc()
+    rows = query.order_by(order).offset(skip).limit(limit).all()
+
+    stock = {name: qty for name, qty in db.query(func.lower(Drug.name), Drug.quantity_in_stock).filter(Drug.hospital_id == hid)}
+    return {
+        "total": total,
+        "prescriptions": [
+            {
+                "prescription_id": m.prescription_id,
+                "patient_id": m.patient_id,
+                "patient_name": f"{m.patient.first_name} {m.patient.last_name or ''}".strip() if m.patient else None,
+                "allergies": m.patient.allergies if m.patient else None,
+                "medication_name": m.medication_name,
+                "dose": m.dose,
+                "route": m.route,
+                "frequency": m.frequency,
+                "duration": m.duration,
+                "total_quantity": m.total_quantity,
+                "instructions": m.special_instructions or m.instructions,
+                "clinical_indication": m.clinical_indication,
+                "doctor_name": m.doctor_name,
+                "status": m.status,
+                "prescribed_date": m.prescribed_date,
+                "dispensed_date": m.dispensed_date,
+                "in_stock": stock.get((m.medication_name or "").lower()),
+            }
+            for m in rows
+        ],
+    }
+
+
+@router.get("/summary")
+def pharmacy_summary(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("prescription.queue.read")),
+    hid: str = Depends(get_hospital_id),
+):
+    today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    rx = db.query(Prescription).filter(Prescription.hospital_id == hid)
+    return {
+        "pending": rx.filter(Prescription.status.in_([PrescriptionStatus.ISSUED, PrescriptionStatus.DRAFT])).count(),
+        "dispensed_today": rx.filter(Prescription.status == PrescriptionStatus.DISPENSED,
+                                     Prescription.dispensed_date >= today).count(),
+        "low_stock": db.query(Drug).filter(Drug.hospital_id == hid, Drug.quantity_in_stock <= Drug.reorder_level).count(),
+    }
 
 
 @router.get("/patients/{patient_id}/medications")

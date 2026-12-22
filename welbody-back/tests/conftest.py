@@ -88,22 +88,43 @@ def app(migrated_database):
     return fastapi_app
 
 
+def _seed_lab_catalog(conn) -> None:
+    """Put back the shared lab catalog that migration 0004 seeds (TRUNCATE ... CASCADE empties it)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "m0004", BACKEND_ROOT / "migrations" / "versions" / "0004_catalog_feedback_badges.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    from app.models.lab_test_type import LabTestType
+    conn.execute(LabTestType.__table__.insert(), [
+        {"hospital_id": None, "code": c, "name": n, "category": cat, "specimen": sp, "unit": u,
+         "reference_range": ref, "turnaround_hours": h, "is_active": True}
+        for c, n, cat, sp, u, ref, h in module.LAB_TESTS
+    ])
+
+
 @pytest.fixture(autouse=True)
 def clean_tables(migrated_database):
     yield
     from app.db.base import Base
+    from app.models.lab_test_type import LabTestType
     if ON_POSTGRES:
         # As the owner: the app role cannot see (or delete) rows outside a tenant.
         engine = create_engine(OWNER_URL)
         with engine.begin() as conn:
             conn.execute(text("TRUNCATE " + ", ".join(Base.metadata.tables) + " CASCADE"))
+            _seed_lab_catalog(conn)
         engine.dispose()
     else:
         from app.db.session import engine
         # SQLite does not enforce foreign keys here, so delete order does not matter.
+        # The shared lab catalog (hospital_id NULL) is reference data: keep it.
         with engine.begin() as conn:
             for table in Base.metadata.tables.values():
-                conn.execute(table.delete())
+                if table is LabTestType.__table__:
+                    conn.execute(table.delete().where(table.c.hospital_id.isnot(None)))
+                else:
+                    conn.execute(table.delete())
 
 
 @pytest.fixture

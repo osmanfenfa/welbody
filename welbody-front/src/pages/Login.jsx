@@ -1,16 +1,21 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Heart, Eye, EyeOff, AlertCircle, WifiOff } from 'lucide-react'
+import { User, Lock, Eye, EyeOff, LogIn, QrCode, AlertCircle, WifiOff } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import LoadingSpinner from '../components/LoadingSpinner'
+import Modal from '../components/Modal'
+import BadgeScanner from '../components/BadgeScanner'
+import AuthShell, { AuthField, AuthDivider, AuthAlert, authPrimaryBtn, authSecondaryBtn, authLink } from '../components/auth/AuthShell'
 
 export default function Login() {
-  const { login } = useAuth()
+  const { login, loginWithBadge } = useAuth()
   const navigate = useNavigate()
   const [form, setForm] = useState({ username: '', password: '' })
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState({ msg: '', type: 'error' })
+  const [scanning, setScanning] = useState(false)
+  const [badgeBusy, setBadgeBusy] = useState(false)
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }))
 
@@ -18,7 +23,7 @@ export default function Login() {
     e.preventDefault()
     setError({ msg: '', type: 'error' })
     if (!form.username || !form.password) {
-      setError({ msg: 'Please fill in all fields.', type: 'error' })
+      setError({ msg: 'Please enter your username and password.', type: 'error' })
       return
     }
     setLoading(true)
@@ -27,116 +32,79 @@ export default function Login() {
       navigate('/dashboard', { replace: true })
     } catch (err) {
       if (!err.response) {
-        // Network error — server unreachable or proxy not running
-        setError({
-          msg: 'Cannot reach the server. Make sure the backend is running on port 8000.',
-          type: 'network',
-        })
+        setError({ msg: 'Cannot reach the server. Make sure the backend is running.', type: 'network' })
       } else if (err.response.status === 401) {
         setError({ msg: 'Invalid username or password.', type: 'error' })
-      } else if (err.response.status === 422) {
-        setError({ msg: 'Invalid request format. Please check your input.', type: 'error' })
       } else {
         const detail = err.response?.data?.detail
-        setError({
-          msg: typeof detail === 'string' ? detail : 'Something went wrong. Please try again.',
-          type: 'error',
-        })
+        setError({ msg: typeof detail === 'string' ? detail : 'Something went wrong. Please try again.', type: 'error' })
       }
     } finally {
       setLoading(false)
     }
   }
 
+  const handleBadge = useCallback(async (code) => {
+    setBadgeBusy(true)
+    try {
+      await loginWithBadge(code)
+      navigate('/dashboard', { replace: true })
+    } catch (err) {
+      setError({
+        msg: err.response?.data?.detail || (err.response ? 'Could not sign in with this card.' : 'Cannot reach the server.'),
+        type: err.response ? 'error' : 'network',
+      })
+      setScanning(false)
+    } finally { setBadgeBusy(false) }
+  }, [loginWithBadge, navigate])
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-primary-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm">
-        {/* Logo */}
-        <div className="flex flex-col items-center mb-8">
-          <div className="p-3 bg-primary-600 rounded-2xl shadow-lg mb-4">
-            <Heart className="h-8 w-8 text-white" />
-          </div>
-          <h1 className="text-2xl font-bold text-white">Welbody</h1>
-          <p className="text-slate-400 text-sm mt-1">Manage your health facility seamlessly</p>
+    <AuthShell
+      heading="Sign in to your account"
+      footer={
+        <div className="mt-7 w-full max-w-[530px]">
+          <AuthDivider>
+            First time here? <Link to="/signup" className={authLink}>Create Admin Account</Link>
+          </AuthDivider>
         </div>
+      }
+    >
+      {error.msg && (
+        <AuthAlert tone={error.type === 'network' ? 'warn' : 'error'} icon={error.type === 'network' ? WifiOff : AlertCircle}>
+          {error.msg}
+        </AuthAlert>
+      )}
 
-        {/* Card */}
-        <div className="bg-white rounded-2xl shadow-2xl p-8">
-          <h2 className="text-lg font-semibold text-slate-900 mb-6">Sign in to your account</h2>
-
-          {error.msg && (
-            <div className={`flex items-start gap-2 p-3 rounded-lg mb-5 border ${
-              error.type === 'network'
-                ? 'bg-orange-50 border-orange-200'
-                : 'bg-red-50 border-red-200'
-            }`}>
-              {error.type === 'network'
-                ? <WifiOff className="h-4 w-4 text-orange-500 mt-0.5 shrink-0" />
-                : <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 shrink-0" />}
-              <p className={`text-sm ${error.type === 'network' ? 'text-orange-700' : 'text-red-600'}`}>
-                {error.msg}
-              </p>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="label">Username</label>
-              <input
-                className="input"
-                type="text"
-                placeholder="Enter your username"
-                value={form.username}
-                onChange={set('username')}
-                autoComplete="username"
-                autoFocus
-              />
-            </div>
-
-            <div>
-              <label className="label">Password</label>
-              <div className="relative">
-                <input
-                  className="input pr-10"
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter your password"
-                  value={form.password}
-                  onChange={set('password')}
-                  autoComplete="current-password"
-                />
-                <button
-                  type="button"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                  onClick={() => setShowPassword((s) => !s)}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-primary w-full justify-center py-2.5 mt-2"
-            >
-              {loading ? <LoadingSpinner size="sm" /> : 'Sign in'}
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <AuthField icon={User} type="text" placeholder="Username" aria-label="Username"
+          value={form.username} onChange={set('username')} autoComplete="username" autoFocus />
+        <AuthField icon={Lock} type={showPassword ? 'text' : 'password'} placeholder="Password" aria-label="Password"
+          value={form.password} onChange={set('password')} autoComplete="current-password"
+          right={
+            <button type="button" onClick={() => setShowPassword((s) => !s)}
+              className="rounded-md p-1 text-white/80 hover:text-white focus:outline-none focus:ring-2 focus:ring-[#2fa9f6]/50"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}>
+              {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
             </button>
-          </form>
+          } />
 
-          <div className="mt-5 pt-5 border-t border-slate-100 text-center">
-            <p className="text-sm text-slate-500">
-              First time here?{' '}
-              <Link to="/signup" className="text-primary-600 hover:underline font-medium">
-                Create Admin Account
-              </Link>
-            </p>
-          </div>
+        <div className="pt-2">
+          <button type="submit" disabled={loading} className={authPrimaryBtn}>
+            {loading ? <LoadingSpinner size="sm" /> : <><LogIn className="h-6 w-6" /> Sign in</>}
+          </button>
         </div>
+      </form>
 
-        <p className="text-center text-xs text-slate-500 mt-6">
-          Welbody Hospital Management System &copy; {new Date().getFullYear()}
-        </p>
-      </div>
-    </div>
+      <div className="my-5"><AuthDivider>or</AuthDivider></div>
+
+      <button type="button" className={authSecondaryBtn}
+        onClick={() => { setError({ msg: '', type: 'error' }); setScanning(true) }}>
+        <QrCode className="h-5 w-5 text-[#2fa9f6]" /> Sign in with ID card
+      </button>
+
+      <Modal open={scanning} onClose={() => setScanning(false)} title="Scan your staff ID card">
+        {scanning && <BadgeScanner onCode={handleBadge} busy={badgeBusy} />}
+      </Modal>
+    </AuthShell>
   )
 }

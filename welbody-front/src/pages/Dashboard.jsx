@@ -5,31 +5,38 @@ import { PageLoader } from '../components/LoadingSpinner'
 import Badge from '../components/Badge'
 import {
   Users, Calendar, FlaskConical, Pill, Activity,
-  ClipboardList, Building2, ShieldCheck
+  ClipboardList, Building2, MessageSquareWarning, BarChart3, Download
 } from 'lucide-react'
 import { getDashboard } from '../api/laboratory'
 import { getTodayAppts } from '../api/appointments'
 import { listPatients } from '../api/patients'
 import { getMyAssignments } from '../api/nursing'
-import { listUsers } from '../api/admin'
+import { getAnalytics } from '../api/admin'
+import { pharmacySummary } from '../api/pharmacy'
+import { Link } from 'react-router-dom'
+import { parseServerDate, fmtTime } from '../utils/dates'
 
 function AdminDashboard() {
-  const [stats, setStats] = useState({ users: 0, appts: 0 })
+  const [k, setK] = useState(null)
   const [appts, setAppts] = useState([])
   const [loading, setLoading] = useState(true)
   useEffect(() => {
-    Promise.all([listUsers({ limit: 1 }), getTodayAppts()])
-      .then(([u, a]) => { setStats({ users: u.data.total, appts: a.data.total }); setAppts(a.data.appointments.slice(0, 5)) })
+    Promise.all([getAnalytics({ days: 30 }), getTodayAppts()])
+      .then(([an, a]) => { setK(an.data.kpis); setAppts(a.data.appointments.slice(0, 5)) })
       .finally(() => setLoading(false))
   }, [])
   if (loading) return <PageLoader />
   return (
     <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Total Staff" value={stats.users} icon={Users} color="primary" />
-        <StatCard label="Appointments Today" value={stats.appts} icon={Calendar} color="blue" />
-        <StatCard label="Departments" value="—" icon={Building2} color="green" />
-        <StatCard label="Audit Events" value="—" icon={ShieldCheck} color="purple" />
+        <StatCard label="Active Staff" value={k?.staff_active} icon={Users} color="primary" trend={`${k?.departments ?? 0} departments`} />
+        <StatCard label="Appointments Today" value={k?.appointments_today} icon={Calendar} color="blue" />
+        <StatCard label="Patients" value={k?.patients_total} icon={Building2} color="green" trend={`${k?.patients_new ?? 0} new in 30 days`} />
+        <StatCard label="Open Complaints" value={k?.open_complaints} icon={MessageSquareWarning} color={k?.open_complaints ? 'red' : 'purple'} trend={`${k?.open_suggestions ?? 0} open suggestions`} />
+      </div>
+      <div className="flex gap-2 mb-4">
+        <Link to="/admin/analytics" className="btn-secondary text-xs"><BarChart3 className="h-4 w-4" />Full analytics</Link>
+        <Link to="/admin/export" className="btn-secondary text-xs"><Download className="h-4 w-4" />Export data</Link>
       </div>
       <TodayAppointments appts={appts} />
     </>
@@ -91,7 +98,7 @@ function NurseDashboard() {
           {assignments.slice(0, 8).map(a => (
             <div key={a.assignment_id} className="px-5 py-3 flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-slate-800">{a.patient_id}</p>
+                <p className="text-sm font-medium text-slate-800">{a.patient_name || a.patient_id}</p>
                 <p className="text-xs text-slate-500">{a.task_description || 'No task description'}</p>
               </div>
               <Badge status={a.status} />
@@ -105,27 +112,42 @@ function NurseDashboard() {
 }
 
 function PharmacistDashboard() {
+  const [data, setData] = useState(null)
+  useEffect(() => { pharmacySummary().then(r => setData(r.data)).catch(() => setData({})) }, [])
+  if (!data) return <PageLoader />
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-      <StatCard label="Pending Prescriptions" value="—" icon={Pill} color="primary" />
-      <StatCard label="Dispensed Today" value="—" icon={ClipboardList} color="green" />
-      <StatCard label="Low Stock Drugs" value="—" icon={Activity} color="orange" />
-    </div>
+    <>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
+        <StatCard label="Pending Prescriptions" value={data.pending} icon={Pill} color="primary" />
+        <StatCard label="Dispensed Today" value={data.dispensed_today} icon={ClipboardList} color="green" />
+        <StatCard label="Low Stock Drugs" value={data.low_stock} icon={Activity} color="orange" />
+      </div>
+      <Link to="/pharmacy" className="btn-primary">Open prescription queue</Link>
+    </>
   )
 }
 
 function TriageDashboard() {
   const [patients, setPatients] = useState([])
+  const [total, setTotal] = useState(0)
+  const [appts, setAppts] = useState([])
   const [loading, setLoading] = useState(true)
-  useEffect(() => { listPatients({ limit: 100 }).then(r => setPatients(r.data.patients || [])).finally(() => setLoading(false)) }, [])
+  useEffect(() => {
+    Promise.all([listPatients({ limit: 100 }), getTodayAppts()])
+      .then(([p, a]) => { setPatients(p.data.patients || []); setTotal(p.data.total || 0); setAppts(a.data.appointments || []) })
+      .finally(() => setLoading(false))
+  }, [])
   if (loading) return <PageLoader />
+  const today = new Date().toDateString()
+  const registeredToday = patients.filter(p => parseServerDate(p.created_at)?.toDateString() === today).length
   return (
     <>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
-        <StatCard label="Total Patients" value={patients.length} icon={Users} color="primary" />
-        <StatCard label="Today's Registrations" value="—" icon={Activity} color="blue" />
-        <StatCard label="Appointments Today" value="—" icon={Calendar} color="green" />
+        <StatCard label="Total Patients" value={total} icon={Users} color="primary" />
+        <StatCard label="Today's Registrations" value={registeredToday} icon={Activity} color="blue" />
+        <StatCard label="Appointments Today" value={appts.length} icon={Calendar} color="green" />
       </div>
+      <TodayAppointments appts={appts.slice(0, 8)} />
     </>
   )
 }
@@ -143,10 +165,10 @@ function TodayAppointments({ appts }) {
           {appts.map(a => (
             <div key={a.appointment_id} className="px-5 py-3 flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-800 truncate">{a.patient_id}</p>
+                <p className="text-sm font-medium text-slate-800 truncate">{a.patient_name || a.patient_id}</p>
                 <p className="text-xs text-slate-500">
-                  {new Date(a.scheduled_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  {' · '}{a.appointment_type?.replace('_', ' ')}
+                  {fmtTime(a.scheduled_date)}
+                  {' · '}{a.appointment_type?.replace('_', ' ')}{a.doctor_name ? ` · ${a.doctor_name}` : ''}
                 </p>
               </div>
               <Badge status={a.status} />

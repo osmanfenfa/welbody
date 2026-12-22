@@ -132,3 +132,41 @@ def test_app_role_is_subject_to_rls(app, owner_engine):
             "AND NOT (c.relrowsecurity AND c.relforcerowsecurity)"
         )).scalars().all()
     assert unprotected == [], f"tables without forced RLS: {unprotected}"
+
+
+def test_new_tables_are_isolated_and_shared_catalog_is_read_only(client, hospital_a, hospital_b):
+    """feedback, staff_badges and hospital lab tests follow the same RLS rule; the shared catalog is visible to all."""
+    from app.db.tenant import set_tenant
+    from app.models.feedback import Feedback
+    from app.models.lab_test_type import LabTestType
+    from app.models.staff_badge import StaffBadge
+
+    nurse = hospital_a.add_staff("NURSE")
+    client.post("/feedback", headers=hospital_a.login(nurse["username"]),
+                json={"category": "suggestion", "subject": "Water", "message": "More water points."})
+    client.post("/admin/badges/cards", headers=hospital_a.admin,
+                json={"user_ids": [nurse["user_id"]], "login_url": "https://x.example.org"})
+    client.post("/lab-catalog", headers=hospital_a.admin, json={"code": "LOC1", "name": "Local", "category": "Other"})
+
+    db = _session()
+    try:
+        assert db.query(Feedback).count() == 0 and db.query(StaffBadge).count() == 0  # no tenant: nothing
+        set_tenant(db, hospital_b.hospital_id)
+        assert db.query(Feedback).count() == 0 and db.query(StaffBadge).count() == 0
+        codes = {t.code for t in db.query(LabTestType).all()}
+        assert "CBC" in codes and "LOC1" not in codes and len(codes) == 100
+        set_tenant(db, hospital_a.hospital_id)
+        assert db.query(Feedback).count() == 1 and db.query(StaffBadge).count() == 1
+        assert db.query(LabTestType).filter(LabTestType.code == "LOC1").count() == 1
+
+        # A hospital can read the shared catalog but not change it or add to it (WITH CHECK refuses).
+        with pytest.raises(ProgrammingError):
+            db.query(LabTestType).filter(LabTestType.code == "CBC").update({"name": "Hacked"})
+            db.commit()
+        db.rollback()
+        with pytest.raises(ProgrammingError):
+            db.add(LabTestType(hospital_id=None, code="EVIL", name="Global", category="Other"))
+            db.commit()
+        db.rollback()
+    finally:
+        db.close()

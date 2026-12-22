@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Plus, UserRound } from 'lucide-react'
-import { listPatients } from '../../api/patients'
+import { Search, Plus, UserRound, Printer } from 'lucide-react'
+import { listPatients, getPatientCard } from '../../api/patients'
+import { fmtDate } from '../../utils/dates'
+import { blobErrorMessage, openBlob } from '../../utils/files'
 import Badge from '../../components/Badge'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
@@ -13,11 +15,21 @@ export default function PatientsList() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const navigate = useNavigate()
-  const { hasRole } = useAuth()
+  const { hasRole, can } = useAuth()
+  const canPrint = can('patient.card.print')
+  const [printing, setPrinting] = useState(null)
+
+  const printCard = async (e, patientId) => {
+    e.stopPropagation()
+    setPrinting(patientId)
+    try { openBlob(await getPatientCard(patientId)) }
+    catch (err) { alert(await blobErrorMessage(err, 'Could not create the ID card')) }
+    finally { setPrinting(null) }
+  }
 
   const load = useCallback(() => {
     setLoading(true)
-    listPatients({ limit: 100, search: search || undefined })
+    listPatients({ limit: 100, q: search || undefined })
       .then(r => { setPatients(r.data.patients || []); setTotal(r.data.total || 0) })
       .finally(() => setLoading(false))
   }, [search])
@@ -67,6 +79,7 @@ export default function PatientsList() {
                       <th className="table-th">DOB</th>
                       <th className="table-th">Phone</th>
                       <th className="table-th">Registered</th>
+                      {canPrint && <th className="table-th"></th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -85,7 +98,14 @@ export default function PatientsList() {
                         <td className="table-td capitalize">{p.gender || '—'}</td>
                         <td className="table-td">{p.date_of_birth || '—'}</td>
                         <td className="table-td">{p.phone || '—'}</td>
-                        <td className="table-td text-slate-400 text-xs">{new Date(p.created_at).toLocaleDateString()}</td>
+                        <td className="table-td text-slate-400 text-xs">{fmtDate(p.created_at)}</td>
+                        {canPrint && (
+                          <td className="table-td text-right">
+                            <button onClick={(e) => printCard(e, p.patient_id)} disabled={printing === p.patient_id} className="btn-ghost text-xs py-1 px-2">
+                              <Printer className="h-3.5 w-3.5" />{printing === p.patient_id ? '…' : 'ID card'}
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

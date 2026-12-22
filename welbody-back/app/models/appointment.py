@@ -48,5 +48,13 @@ class Appointment(Base):
     department = relationship("Department", back_populates="appointments")
     creator = relationship("User", foreign_keys="[Appointment.created_by]")
 
+    @property
+    def patient_name(self):
+        return f"{self.patient.first_name} {self.patient.last_name or ''}".strip() if self.patient else None
+
+    @property
+    def doctor_name(self):
+        return (self.doctor.full_name or self.doctor.username) if self.doctor else None
+
     def __repr__(self):
         return f"<Appointment {self.appointment_id}: {self.patient_id} with {self.doctor_id} on {self.scheduled_date}>"

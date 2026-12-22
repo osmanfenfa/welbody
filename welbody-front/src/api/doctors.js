@@ -10,3 +10,4 @@ export const createPrescription     = (pid, d) => client.post(`/doctor/patients/
 export const listPrescriptions      = (pid) => client.get(`/doctor/patients/${pid}/prescriptions`)
 export const createAssignment       = (pid, d) => client.post(`/doctor/patients/${pid}/assignments`, d)
 export const listAssignments        = (pid) => client.get(`/doctor/patients/${pid}/assignments`)
+export const getPatientReport       = (pid) => client.get(`/doctor/patients/${pid}/report`, { responseType: 'blob' })

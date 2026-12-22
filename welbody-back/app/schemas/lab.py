@@ -1,7 +1,7 @@
 """
 Laboratory schemas for Pydantic validation
 """
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Optional
 from datetime import datetime
 from enum import Enum
@@ -19,7 +19,8 @@ class TestPriority(str, Enum):
     EMERGENCY = "emergency"
 
 class LabRequestCreateRequest(BaseModel):
-    test_type: str = Field(..., description="Type of test")
+    test_type_id: Optional[int] = Field(None, description="ID of a test in the lab catalog (preferred)")
+    test_type: Optional[str] = Field(None, max_length=100, description="Free-text test name, when not in the catalog")
     test_description: Optional[str] = Field(None, description="Test description")
     test_code: Optional[str] = Field(None, description="Test code")
     priority: TestPriority = Field(default=TestPriority.ROUTINE)
@@ -28,6 +29,12 @@ class LabRequestCreateRequest(BaseModel):
     doctor_name: Optional[str] = Field(None, description="Requesting doctor's name")
     doctor_specialty: Optional[str] = Field(None, description="Doctor's specialty")
     expected_completion_date: Optional[datetime] = Field(None, description="Expected completion date")
+
+    @model_validator(mode="after")
+    def needs_a_test(self):
+        if self.test_type_id is None and not (self.test_type or "").strip():
+            raise ValueError("Choose a test from the catalog (test_type_id) or give test_type")
+        return self
 
 class LabRequestUpdateRequest(BaseModel):
     priority: Optional[TestPriority] = None

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.core.dependencies import get_db, get_hospital_id, require_permission
+from app.models.hospital import Hospital
 from app.models.patient import Patient
 from app.models.triage import Triage
 from app.models.user import User
@@ -98,6 +99,7 @@ def _patient_to_response(patient: Patient, latest: Optional[Triage]) -> PatientR
         gender=patient.gender,
         phone=patient.phone,
         address=patient.address,
+        allergies=patient.allergies,
         patient_notes=patient.notes,
         created_at=patient.created_at,
         updated_at=patient.updated_at,
@@ -224,6 +226,7 @@ def update_patient(
         new_triage_record = Triage(
             triage_id=generate_triage_id(db),
             patient_id=patient.patient_id,
+            hospital_id=hospital_id,
             nurse_name=_resolve_officer_name(db, current_user, data.get("officer_name")),
             priority=data.get("priority"),
             vital_signs=_serialize_vital_signs(data.get("vital_signs")),
@@ -248,18 +251,21 @@ def print_patient_card(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("patient.card.print")),
+    hospital_id: str = Depends(get_hospital_id),
 ):
-    patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
+    patient = db.query(Patient).filter(Patient.patient_id == patient_id, Patient.hospital_id == hospital_id).first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
-    latest = _latest_triage(db, patient_id)
+    hospital = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
     full_name = f"{patient.first_name} {patient.last_name or ''}".strip()
     pdf_data = generate_patient_id_card_pdf(
         patient_id=patient.patient_id,
         full_name=full_name,
         gender=patient.gender,
         date_of_birth=patient.date_of_birth,
-        priority=latest.priority if latest else None,
+        hospital_name=hospital.name if hospital else None,
+        phone=patient.phone,
+        registered=patient.created_at,
     )
     return Response(
         content=pdf_data,

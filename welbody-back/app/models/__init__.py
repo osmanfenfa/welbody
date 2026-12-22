@@ -8,9 +8,12 @@ from app.models.audit import AuditLog
 from app.models.care_activity import CareActivity
 from app.models.consultation import Consultation
 from app.models.drug import Drug
+from app.models.feedback import Feedback
 from app.models.lab import LabRequest, LabResult
+from app.models.lab_test_type import LabTestType
 from app.models.prescription import Prescription
 from app.models.refresh_token import RefreshToken
+from app.models.staff_badge import StaffBadge
 from app.models.supply import Supply
 from app.models.triage import Triage
 
@@ -22,12 +25,15 @@ __all__ = [
     "Consultation",
     "Department",
     "Drug",
+    "Feedback",
     "Hospital",
     "LabRequest",
     "LabResult",
+    "LabTestType",
     "Patient",
     "Prescription",
     "RefreshToken",
+    "StaffBadge",
     "Supply",
     "Triage",
     "User",
