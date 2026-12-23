@@ -1,0 +1,59 @@
+// Small building blocks so every form in the app looks and behaves the same:
+// labels above fields, two columns on wider screens, actions bottom-right.
+import { AlertCircle } from 'lucide-react'
+
+export function FormGrid({ children, cols = 2 }) {
+  const grid = cols === 3 ? 'sm:grid-cols-3' : cols === 1 ? '' : 'sm:grid-cols-2'
+  return <div className={`grid grid-cols-1 ${grid} gap-x-4 gap-y-4`}>{children}</div>
+}
+
+export function Field({ label, required, full, span, children, hint }) {
+  // Written out in full so Tailwind sees the class names.
+  const width = full ? 'sm:col-span-full' : span === 2 ? 'sm:col-span-2' : ''
+  return (
+    <div className={width}>
+      {label && <label className="label">{label}{required && <span className="text-red-500 ml-0.5">*</span>}</label>}
+      {children}
+      {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
+    </div>
+  )
+}
+
+export function FormError({ error }) {
+  if (!error) return null
+  return (
+    <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+      <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" /><span>{error}</span>
+    </div>
+  )
+}
+
+export function FormActions({ saving, label = 'Save', savingLabel = 'Saving…', onCancel, disabled, icon: Icon }) {
+  return (
+    <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+      {onCancel && <button type="button" onClick={onCancel} className="btn-secondary">Cancel</button>}
+      <button type="submit" disabled={saving || disabled} className="btn-primary">
+        {Icon && <Icon className="h-4 w-4" />}{saving ? savingLabel : label}
+      </button>
+    </div>
+  )
+}
+
+// A row of equal buttons for a small set of choices (priority, role, category).
+export function Segmented({ options, value, onChange, size = 'md' }) {
+  const pad = size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-sm'
+  return (
+    <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+      {options.map(o => {
+        const opt = typeof o === 'string' ? { value: o, label: o } : o
+        const active = value === opt.value
+        return (
+          <button type="button" key={opt.value} onClick={() => onChange(opt.value)} aria-pressed={active}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition ${pad} ${active ? 'bg-white text-primary-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-700'}`}>
+            {opt.icon && <opt.icon className="h-4 w-4" />}{opt.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}

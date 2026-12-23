@@ -300,3 +300,30 @@ def test_export_keeps_formulas_as_text(client, hospital_a, ward):
     csv_text = client.get("/admin/export", headers=hospital_a.admin,
                           params={"format": "csv", "datasets": "feedback"}).content.decode("utf-8-sig")
     assert "'=HYPERLINK" in csv_text
+
+
+# ── Several lab tests in one order ──────────────────────────────────────────
+def test_doctor_orders_several_tests_at_once(client, ward):
+    catalog = client.get("/lab-catalog", headers=ward["doctor"]).json()["tests"]
+    ids = {t["code"]: t["id"] for t in catalog}
+    url = f"/doctor/patients/{ward['patient_id']}/lab-requests/batch"
+    r = client.post(url, headers=ward["doctor"], json={
+        "test_type_ids": [ids["CBC"], ids["MPRDT"], ids["CBC"]], "other_tests": ["  Sickle cell screen "],
+        "priority": "urgent", "clinical_indication": "Fever for 3 days",
+    })
+    assert r.status_code == 201, r.text
+    created = r.json()
+    assert [x["test_type"] for x in created] == [
+        "Complete Blood Count (FBC)", "Malaria Rapid Diagnostic Test (RDT)", "Sickle cell screen"]
+    assert len({x["request_id"] for x in created}) == 3
+    assert all(x["priority"] == "urgent" for x in created)
+
+    listed = client.get(f"/doctor/patients/{ward['patient_id']}/lab-requests", headers=ward["doctor"]).json()
+    assert len(listed) == 3
+
+    # All or nothing: one unknown test means none are created.
+    bad = client.post(url, headers=ward["doctor"], json={"test_type_ids": [ids["ESR"], 999999]})
+    assert bad.status_code == 400
+    assert client.post(url, headers=ward["doctor"], json={"test_type_ids": []}).status_code == 422
+    assert len(client.get(f"/doctor/patients/{ward['patient_id']}/lab-requests", headers=ward["doctor"]).json()) == 3
+    assert client.post(url, headers=ward["triage"], json={"test_type_ids": [ids["CBC"]]}).status_code == 403

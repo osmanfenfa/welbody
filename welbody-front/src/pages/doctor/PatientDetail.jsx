@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown } from 'lucide-react'
+import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown, Search, X } from 'lucide-react'
 import {
   getDoctorPatient, listConsultations, listLabRequests, listLabResults, listPrescriptions, listAssignments,
-  createConsultation, createLabRequest, createPrescription, getPatientReport,
+  createConsultation, createLabRequests, createPrescription, getPatientReport,
 } from '../../api/doctors'
 import { getPatient, getPatientCard } from '../../api/patients'
 import { getAssignedPatient } from '../../api/nursing'
@@ -15,6 +15,7 @@ import Modal from '../../components/Modal'
 import AssignmentForm from '../../components/AssignmentForm'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
+import { Field as FormField, FormActions, FormError, FormGrid, Segmented } from '../../components/form'
 import { useAuth } from '../../contexts/AuthContext'
 import { fmtDate, fmtDateTime } from '../../utils/dates'
 import { blobErrorMessage, errorMessage, openBlob } from '../../utils/files'
@@ -41,9 +42,7 @@ function parseVitals(v) {
   try { const parsed = JSON.parse(v); return typeof parsed === 'object' ? parsed : { value: v } } catch { return { value: v } }
 }
 
-function FormError({ error }) {
-  return error ? <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p> : null
-}
+const PRIORITIES = [{ value: 'routine', label: 'Routine' }, { value: 'urgent', label: 'Urgent' }, { value: 'emergency', label: 'Emergency' }]
 
 function ConsultationForm({ onSave, onCancel, saving, error }) {
   const [f, setF] = useState({ consultation_type: 'initial', chief_complaint: '', assessment: '', diagnosis: '', treatment_plan: '', care_notes: '' })
@@ -51,135 +50,167 @@ function ConsultationForm({ onSave, onCancel, saving, error }) {
   return (
     <form onSubmit={e => { e.preventDefault(); onSave(f) }} className="space-y-4">
       <FormError error={error} />
-      <div><label className="label">Type</label>
-        <select className="input" value={f.consultation_type} onChange={set('consultation_type')}>
-          <option value="initial">Initial</option><option value="follow_up">Follow-up</option>
-          <option value="emergency">Emergency</option><option value="specialist">Specialist</option>
-        </select>
-      </div>
-      <div><label className="label">Chief Complaint</label><textarea className="input" rows={2} value={f.chief_complaint} onChange={set('chief_complaint')} /></div>
-      <div><label className="label">Assessment</label><textarea className="input" rows={2} value={f.assessment} onChange={set('assessment')} /></div>
-      <div><label className="label">Diagnosis *</label><textarea className="input" rows={2} value={f.diagnosis} onChange={set('diagnosis')} required /></div>
-      <div><label className="label">Treatment Plan</label><textarea className="input" rows={3} value={f.treatment_plan} onChange={set('treatment_plan')} /></div>
-      <div><label className="label">Care Notes</label><textarea className="input" rows={2} value={f.care_notes} onChange={set('care_notes')} /></div>
-      <div className="flex gap-3 pt-2"><button type="submit" disabled={saving} className="btn-primary">{saving?'Saving…':'Save'}</button><button type="button" onClick={onCancel} className="btn-secondary">Cancel</button></div>
+      <Segmented value={f.consultation_type} onChange={v => setF(p => ({ ...p, consultation_type: v }))} size="sm"
+        options={[{ value: 'initial', label: 'Initial' }, { value: 'follow_up', label: 'Follow-up' }, { value: 'emergency', label: 'Emergency' }, { value: 'specialist', label: 'Specialist' }]} />
+      <FormGrid>
+        <FormField label="Complaint"><textarea className="input" rows={2} value={f.chief_complaint} onChange={set('chief_complaint')} /></FormField>
+        <FormField label="Assessment"><textarea className="input" rows={2} value={f.assessment} onChange={set('assessment')} /></FormField>
+        <FormField label="Diagnosis" required full><input className="input" value={f.diagnosis} onChange={set('diagnosis')} required /></FormField>
+        <FormField label="Treatment plan"><textarea className="input" rows={3} value={f.treatment_plan} onChange={set('treatment_plan')} /></FormField>
+        <FormField label="Notes"><textarea className="input" rows={3} value={f.care_notes} onChange={set('care_notes')} /></FormField>
+      </FormGrid>
+      <FormActions saving={saving} onCancel={onCancel} />
     </form>
   )
 }
 
+// Doctors tick as many tests as they need; one lab request is created per test.
 function LabRequestForm({ onSave, onCancel, saving, error }) {
   const [catalog, setCatalog] = useState({ tests: [], categories: [] })
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
-  const [f, setF] = useState({ test_type_id: '', test_type: '', priority: 'routine', clinical_indication: '', test_description: '' })
-  const set = k => e => setF(p => ({ ...p, [k]: e.target.value }))
+  const [picked, setPicked] = useState([])   // catalog test ids, in the order ticked
+  const [others, setOthers] = useState([])   // free-text tests not in the catalog
+  const [otherText, setOtherText] = useState('')
+  const [priority, setPriority] = useState('routine')
+  const [indication, setIndication] = useState('')
+  const [localError, setLocalError] = useState('')
 
   useEffect(() => {
     listLabTests().then(r => setCatalog(r.data)).finally(() => setLoading(false))
   }, [])
 
+  const byId = useMemo(() => Object.fromEntries(catalog.tests.map(t => [t.id, t])), [catalog])
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
     return catalog.tests.filter(t => (!category || t.category === category) &&
       (!q || t.name.toLowerCase().includes(q) || t.code.toLowerCase().includes(q)))
   }, [catalog, search, category])
   const groups = useMemo(() => visible.reduce((acc, t) => { (acc[t.category] ||= []).push(t); return acc }, {}), [visible])
-  const chosen = catalog.tests.find(t => String(t.id) === String(f.test_type_id))
-  const other = f.test_type_id === 'other'
+
+  const toggle = (id) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]))
+  const addOther = () => {
+    const name = otherText.trim()
+    if (name && !others.includes(name)) setOthers(o => [...o, name])
+    setOtherText('')
+  }
+  const count = picked.length + others.length
 
   const submit = (e) => {
     e.preventDefault()
-    const { test_type_id, test_type, ...rest } = f
-    onSave(other ? { ...rest, test_type } : { ...rest, test_type_id: Number(test_type_id) })
+    if (!count) { setLocalError('Tick at least one test.'); return }
+    setLocalError('')
+    onSave({ test_type_ids: picked, other_tests: others, priority, clinical_indication: indication || null })
   }
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <FormError error={error} />
-      <div>
-        <label className="label">Test *</label>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-2">
-          <input className="input md:col-span-2" placeholder={`Search ${catalog.tests.length} tests by name or code…`} value={search} onChange={e => setSearch(e.target.value)} />
-          <select className="input" value={category} onChange={e => setCategory(e.target.value)}>
-            <option value="">All categories</option>
-            {catalog.categories.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+      <FormError error={localError || error} />
+
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <input className="input pl-9" placeholder="Search tests" value={search} onChange={e => setSearch(e.target.value)} autoFocus />
         </div>
-        <select className="input" size={8} value={f.test_type_id} onChange={set('test_type_id')} required>
-          {loading && <option disabled>Loading tests…</option>}
-          {Object.entries(groups).map(([cat, tests]) => (
-            <optgroup key={cat} label={cat}>
-              {tests.map(t => <option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}
-            </optgroup>
+        <select className="input w-40" value={category} onChange={e => setCategory(e.target.value)} aria-label="Category">
+          <option value="">All</option>
+          {catalog.categories.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+
+      <div className="max-h-60 overflow-y-auto rounded-lg border border-slate-200">
+        {loading && <p className="px-3 py-6 text-center text-sm text-slate-400">Loading…</p>}
+        {!loading && !visible.length && <p className="px-3 py-6 text-center text-sm text-slate-400">No match</p>}
+        {Object.entries(groups).map(([cat, tests]) => (
+          <div key={cat}>
+            <p className="sticky top-0 z-10 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{cat}</p>
+            {tests.map(t => (
+              <label key={t.id} className={`flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-slate-50 ${picked.includes(t.id) ? 'bg-primary-50/60' : ''}`}>
+                <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-primary-600" checked={picked.includes(t.id)} onChange={() => toggle(t.id)} />
+                <span className="flex-1 text-slate-800">{t.name}</span>
+                <span className="font-mono text-xs text-slate-400">{t.code}</span>
+              </label>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      <div className="flex gap-2">
+        <input className="input" placeholder="Other test (not listed)" value={otherText} onChange={e => setOtherText(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addOther() } }} />
+        <button type="button" onClick={addOther} disabled={!otherText.trim()} className="btn-secondary shrink-0">Add</button>
+      </div>
+
+      {count > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {picked.map(id => byId[id] && (
+            <span key={id} className="inline-flex items-center gap-1 rounded-full bg-primary-50 py-1 pl-2.5 pr-1 text-xs font-medium text-primary-700">
+              {byId[id].name}
+              <button type="button" onClick={() => toggle(id)} className="rounded-full p-0.5 hover:bg-primary-100" aria-label={`Remove ${byId[id].name}`}><X className="h-3 w-3" /></button>
+            </span>
           ))}
-          <optgroup label="Not listed"><option value="other">Other test (type its name)…</option></optgroup>
-        </select>
-        {chosen && (
-          <p className="text-xs text-slate-500 mt-1.5">
-            {[chosen.specimen && `Specimen: ${chosen.specimen}`, chosen.reference_range && `Reference: ${chosen.reference_range}${chosen.unit ? ` ${chosen.unit}` : ''}`,
-              chosen.turnaround_hours != null && `Usual turnaround: ${chosen.turnaround_hours} h`].filter(Boolean).join(' · ')}
-          </p>
-        )}
-        {other && <input className="input mt-2" value={f.test_type} onChange={set('test_type')} required placeholder="Name of the test" />}
-      </div>
-      <div><label className="label">Priority</label>
-        <select className="input" value={f.priority} onChange={set('priority')}>
-          <option value="routine">Routine</option><option value="urgent">Urgent</option><option value="emergency">Emergency</option>
-        </select>
-      </div>
-      <div><label className="label">Clinical Indication</label><textarea className="input" rows={2} value={f.clinical_indication} onChange={set('clinical_indication')} /></div>
-      <div><label className="label">Notes for the lab</label><textarea className="input" rows={2} value={f.test_description} onChange={set('test_description')} /></div>
-      <div className="flex gap-3 pt-2"><button type="submit" disabled={saving} className="btn-primary">{saving?'Sending…':'Request test'}</button><button type="button" onClick={onCancel} className="btn-secondary">Cancel</button></div>
+          {others.map(name => (
+            <span key={name} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-1 pl-2.5 pr-1 text-xs font-medium text-slate-700">
+              {name}
+              <button type="button" onClick={() => setOthers(o => o.filter(x => x !== name))} className="rounded-full p-0.5 hover:bg-slate-200" aria-label={`Remove ${name}`}><X className="h-3 w-3" /></button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <FormGrid>
+        <FormField label="Priority"><Segmented options={PRIORITIES} value={priority} onChange={setPriority} size="sm" /></FormField>
+        <FormField label="Indication"><input className="input" value={indication} onChange={e => setIndication(e.target.value)} placeholder="e.g. fever 3 days" /></FormField>
+      </FormGrid>
+      <FormActions saving={saving} onCancel={onCancel} disabled={!count} savingLabel="Sending…"
+        label={count ? `Request ${count} test${count === 1 ? '' : 's'}` : 'Request tests'} />
     </form>
   )
 }
 
+const ROUTES = ['oral', 'intravenous', 'intramuscular', 'subcutaneous', 'topical', 'inhalation', 'sublingual', 'rectal']
+const FREQUENCIES = ['once_daily', 'twice_daily', 'three_times_daily', 'four_times_daily', 'every_6_hours', 'every_8_hours', 'every_12_hours', 'as_needed']
+
 function PrescriptionForm({ onSave, onCancel, saving, error }) {
   const [drugs, setDrugs] = useState([])
-  const [f, setF] = useState({ medication_name:'', dose:'', route:'oral', frequency:'three_times_daily', duration:'', total_quantity:'', clinical_indication:'', special_instructions:'' })
+  const [f, setF] = useState({ medication_name: '', dose: '', route: 'oral', frequency: 'three_times_daily', duration: '', total_quantity: '', clinical_indication: '', special_instructions: '' })
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }))
   useEffect(() => { getFormulary().then(r => setDrugs(r.data.drugs || [])).catch(() => {}) }, [])
   const match = drugs.find(d => d.name.toLowerCase() === f.medication_name.trim().toLowerCase())
+  const stock = !f.medication_name ? null : match ? (match.in_stock ? ['In stock', 'text-green-600'] : ['Out of stock', 'text-orange-600']) : ['Not stocked', 'text-slate-400']
 
   return (
     <form onSubmit={e => { e.preventDefault(); onSave(f) }} className="space-y-4">
       <FormError error={error} />
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className="label">Medication *</label>
-          <input className="input" list="formulary" value={f.medication_name} onChange={set('medication_name')} required placeholder="Start typing…" />
+      <FormGrid>
+        <FormField label="Medication" required full>
+          <div className="relative">
+            <input className="input pr-24" list="formulary" value={f.medication_name} onChange={set('medication_name')} required placeholder="Start typing" autoFocus />
+            {stock && <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium ${stock[1]}`}>{stock[0]}</span>}
+          </div>
           <datalist id="formulary">
-            {drugs.map(d => <option key={d.name} value={d.name}>{[d.strength, d.formulation, d.in_stock ? 'in stock' : 'out of stock'].filter(Boolean).join(' · ')}</option>)}
+            {drugs.map(d => <option key={d.name} value={d.name}>{[d.strength, d.formulation].filter(Boolean).join(' · ')}</option>)}
           </datalist>
-          {f.medication_name && (
-            <p className={`text-xs mt-1 ${match ? (match.in_stock ? 'text-green-600' : 'text-orange-600') : 'text-slate-400'}`}>
-              {match ? (match.in_stock ? 'In the pharmacy stock' : 'Out of stock at the pharmacy') : 'Not in the pharmacy list: the pharmacist will have to source it'}
-            </p>
-          )}
-        </div>
-        <div><label className="label">Dose *</label><input className="input" value={f.dose} onChange={set('dose')} required placeholder="e.g. 500mg" /></div>
-        <div><label className="label">Route</label>
-          <select className="input" value={f.route} onChange={set('route')}>
-            {['oral','intravenous','intramuscular','subcutaneous','topical','inhalation','sublingual','rectal'].map(r=><option key={r} value={r}>{r}</option>)}
-          </select>
-        </div>
-        <div><label className="label">Frequency</label>
-          <select className="input" value={f.frequency} onChange={set('frequency')}>
-            {['once_daily','twice_daily','three_times_daily','four_times_daily','every_6_hours','every_8_hours','every_12_hours','as_needed'].map(r=><option key={r} value={r}>{r.replace(/_/g,' ')}</option>)}
-          </select>
-        </div>
-        <div><label className="label">Duration</label><input className="input" value={f.duration} onChange={set('duration')} placeholder="e.g. 7 days" /></div>
-        <div><label className="label">Quantity to dispense</label><input className="input" type="number" min="1" value={f.total_quantity} onChange={set('total_quantity')} placeholder="e.g. 21" /></div>
-        <div className="md:col-span-2"><label className="label">Indication</label><input className="input" value={f.clinical_indication} onChange={set('clinical_indication')} /></div>
-        <div className="md:col-span-2"><label className="label">Special Instructions</label><textarea className="input" rows={2} value={f.special_instructions} onChange={set('special_instructions')} /></div>
-      </div>
-      <div className="flex gap-3 pt-2"><button type="submit" disabled={saving} className="btn-primary">{saving?'Saving…':'Prescribe'}</button><button type="button" onClick={onCancel} className="btn-secondary">Cancel</button></div>
+        </FormField>
+        <FormField label="Dose" required><input className="input" value={f.dose} onChange={set('dose')} required placeholder="500mg" /></FormField>
+        <FormField label="Route">
+          <select className="input capitalize" value={f.route} onChange={set('route')}>{ROUTES.map(r => <option key={r} value={r}>{r}</option>)}</select>
+        </FormField>
+        <FormField label="Frequency">
+          <select className="input" value={f.frequency} onChange={set('frequency')}>{FREQUENCIES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}</select>
+        </FormField>
+        <FormField label="Duration"><input className="input" value={f.duration} onChange={set('duration')} placeholder="7 days" /></FormField>
+        <FormField label="Quantity"><input className="input" type="number" min="1" value={f.total_quantity} onChange={set('total_quantity')} placeholder="21" /></FormField>
+        <FormField label="Indication"><input className="input" value={f.clinical_indication} onChange={set('clinical_indication')} /></FormField>
+        <FormField label="Instructions" full><input className="input" value={f.special_instructions} onChange={set('special_instructions')} placeholder="e.g. after meals" /></FormField>
+      </FormGrid>
+      <FormActions saving={saving} onCancel={onCancel} label="Prescribe" />
     </form>
   )
 }
 
-const MODAL_TITLES = { consultation: 'New Consultation', lab: 'Request Lab Test', prescription: 'New Prescription', assign: 'Assign Nurse or Surgeon' }
+const MODAL_TITLES = { consultation: 'New consultation', lab: 'Request lab tests', prescription: 'New prescription', assign: 'Assign nurse or surgeon' }
 
 export default function PatientDetail() {
   const { id } = useParams()
@@ -241,7 +272,7 @@ export default function PatientDetail() {
     setSaving(true); setFormError('')
     try {
       if (modal === 'consultation') await createConsultation(id, formData)
-      else if (modal === 'lab') await createLabRequest(id, formData)
+      else if (modal === 'lab') await createLabRequests(id, formData)
       else if (modal === 'prescription') await createPrescription(id, formData)
       else if (modal === 'assign') await createCareAssignment({ ...formData, patient_id: id })
       const target = { consultation: 'consultations', lab: 'lab', prescription: 'prescriptions', assign: 'assignments' }[modal]
@@ -329,7 +360,7 @@ export default function PatientDetail() {
       {isDoctor && tab !== 'overview' && (
         <div className="flex justify-end mb-4">
           {tab === 'consultations' && <button onClick={() => openModal('consultation')} className="btn-primary"><Plus className="h-4 w-4" /> Add Consultation</button>}
-          {tab === 'lab' && <button onClick={() => openModal('lab')} className="btn-primary"><Plus className="h-4 w-4" /> Request Lab Test</button>}
+          {tab === 'lab' && <button onClick={() => openModal('lab')} className="btn-primary"><Plus className="h-4 w-4" /> Request tests</button>}
           {tab === 'prescriptions' && <button onClick={() => openModal('prescription')} className="btn-primary"><Plus className="h-4 w-4" /> Add Prescription</button>}
           {tab === 'assignments' && can('assignment.create') && <button onClick={() => openModal('assign')} className="btn-primary"><Plus className="h-4 w-4" /> Assign Nurse / Surgeon</button>}
         </div>

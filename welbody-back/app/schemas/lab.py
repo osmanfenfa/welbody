@@ -2,7 +2,7 @@
 Laboratory schemas for Pydantic validation
 """
 from pydantic import BaseModel, Field, model_validator
-from typing import Optional
+from typing import List, Optional
 from datetime import datetime
 from enum import Enum
 
@@ -34,6 +34,22 @@ class LabRequestCreateRequest(BaseModel):
     def needs_a_test(self):
         if self.test_type_id is None and not (self.test_type or "").strip():
             raise ValueError("Choose a test from the catalog (test_type_id) or give test_type")
+        return self
+
+class LabRequestBatchCreateRequest(BaseModel):
+    """Several tests ordered together: one lab request is created per test."""
+    test_type_ids: List[int] = Field(default_factory=list, max_length=40, description="Tests from the lab catalog")
+    other_tests: List[str] = Field(default_factory=list, max_length=10, description="Free-text tests not in the catalog")
+    priority: TestPriority = Field(default=TestPriority.ROUTINE)
+    clinical_indication: Optional[str] = Field(None, max_length=2000)
+    relevant_patient_history: Optional[str] = Field(None, max_length=2000)
+
+    @model_validator(mode="after")
+    def needs_tests(self):
+        self.test_type_ids = list(dict.fromkeys(self.test_type_ids))
+        self.other_tests = [t.strip()[:100] for t in self.other_tests if t and t.strip()]
+        if not self.test_type_ids and not self.other_tests:
+            raise ValueError("Choose at least one test")
         return self
 
 class LabRequestUpdateRequest(BaseModel):

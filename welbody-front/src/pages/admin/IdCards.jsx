@@ -55,14 +55,10 @@ export default function IdCards() {
 
   return (
     <div>
-      <div className="card p-4 mb-4 flex gap-3 bg-blue-50 border-blue-200">
-        <Info className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
-        <div className="text-sm text-blue-900 space-y-1">
-          <p>Each card has a QR code that signs its holder in: scan it with the phone camera or with <b>Sign in with ID card</b> on the login page.</p>
-          <p>Treat a card like a door key. If one is lost, revoke it here. Printing a new card cancels the old one. Admin accounts sign in with a password only.</p>
-          <p>On a phone or computer the card holder has not used before, the card also asks for their password once.</p>
-        </div>
-      </div>
+      <p className="mb-4 flex items-center gap-2 text-xs text-slate-500">
+        <Info className="h-4 w-4 shrink-0" />
+        The QR signs the holder in. New devices also ask for the password. Lost card? Revoke it.
+      </p>
 
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="relative flex-1">
@@ -93,7 +89,7 @@ export default function IdCards() {
                     <p className="text-sm font-medium text-slate-900">{s.name} <span className="text-xs text-slate-400 font-mono">{s.user_id}</span></p>
                     <p className="text-xs text-slate-500">{s.role.replace(/_/g, ' ')}{s.department_name ? ` · ${s.department_name}` : ''}</p>
                     {missingDetails(s) && (
-                      <p className="text-xs text-amber-700 mt-0.5">Not on the card yet: {missingDetails(s)} (add in Staff Users)</p>
+                      <p className="text-xs text-amber-700 mt-0.5">Missing: {missingDetails(s)}</p>
                     )}
                   </div>
                 </label>

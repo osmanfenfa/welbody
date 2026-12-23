@@ -5,23 +5,24 @@ import Modal from '../../components/Modal'
 import Badge from '../../components/Badge'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
+import { Field, FormActions, FormError, FormGrid } from '../../components/form'
+import { errorMessage } from '../../utils/files'
 
-function DeptForm({ initial, onSave, onCancel, loading }) {
-  const [f, setF] = useState(initial || { name:'', code:'', description:'', location:'', phone:'' })
+function DeptForm({ initial, onSave, onCancel, loading, error }) {
+  const [f, setF] = useState(() => ({ name: '', code: '', description: '', location: '', phone: '',
+    ...Object.fromEntries(Object.entries(initial || {}).map(([k, v]) => [k, v ?? ''])) }))
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }))
   return (
     <form onSubmit={e => { e.preventDefault(); onSave(f) }} className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div><label className="label">Department Name</label><input className="input" value={f.name} onChange={set('name')} required /></div>
-        <div><label className="label">Code</label><input className="input" value={f.code} onChange={set('code')} required placeholder="e.g. CARD" disabled={!!initial} /></div>
-        <div><label className="label">Location</label><input className="input" value={f.location} onChange={set('location')} /></div>
-        <div><label className="label">Phone</label><input className="input" value={f.phone} onChange={set('phone')} /></div>
-        <div className="md:col-span-2"><label className="label">Description</label><textarea className="input" rows={2} value={f.description} onChange={set('description')} /></div>
-      </div>
-      <div className="flex gap-3 pt-2">
-        <button type="submit" disabled={loading} className="btn-primary">{loading ? 'Saving…' : 'Save'}</button>
-        <button type="button" onClick={onCancel} className="btn-secondary">Cancel</button>
-      </div>
+      <FormError error={error} />
+      <FormGrid>
+        <Field label="Name" required><input className="input" value={f.name} onChange={set('name')} required autoFocus /></Field>
+        <Field label="Code" required><input className="input" value={f.code} onChange={set('code')} required placeholder="CARD" disabled={!!initial} /></Field>
+        <Field label="Location"><input className="input" value={f.location} onChange={set('location')} /></Field>
+        <Field label="Phone"><input className="input" type="tel" value={f.phone} onChange={set('phone')} /></Field>
+        <Field label="Description" full><input className="input" value={f.description} onChange={set('description')} /></Field>
+      </FormGrid>
+      <FormActions saving={loading} onCancel={onCancel} />
     </form>
   )
 }
@@ -31,6 +32,7 @@ export default function AdminDepartments() {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   const load = useCallback(() => {
     setLoading(true)
@@ -39,12 +41,16 @@ export default function AdminDepartments() {
 
   useEffect(() => { load() }, [load])
 
+  const openModal = (m) => { setError(''); setModal(m) }
+
   const handleSave = async (data) => {
-    setSaving(true)
+    setSaving(true); setError('')
     try {
       if (modal.mode === 'create') await createDepartment(data)
       else await updateDepartment(modal.dept.department_id, data)
       setModal(null); load()
+    } catch (e) {
+      setError(errorMessage(e, 'Could not save'))
     } finally { setSaving(false) }
   }
 
@@ -56,7 +62,7 @@ export default function AdminDepartments() {
   return (
     <div>
       <div className="flex justify-end mb-6">
-        <button onClick={() => setModal({ mode: 'create' })} className="btn-primary">
+        <button onClick={() => openModal({ mode: 'create' })} className="btn-primary">
           <Plus className="h-4 w-4" /> Add Department
         </button>
       </div>
@@ -71,7 +77,7 @@ export default function AdminDepartments() {
                   <Building2 className="h-5 w-5 text-primary-600" />
                 </div>
                 <div className="flex gap-1">
-                  <button onClick={() => setModal({ mode: 'edit', dept: d })} className="btn-ghost p-1.5 rounded-lg"><Edit className="h-4 w-4" /></button>
+                  <button onClick={() => openModal({ mode: 'edit', dept: d })} className="btn-ghost p-1.5 rounded-lg"><Edit className="h-4 w-4" /></button>
                   <button onClick={() => handleDelete(d.department_id)} className="btn-ghost p-1.5 rounded-lg text-red-500 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </div>
@@ -86,8 +92,8 @@ export default function AdminDepartments() {
         </div>
       )}
 
-      <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.mode === 'create' ? 'New Department' : 'Edit Department'} size="lg">
-        {modal && <DeptForm initial={modal.dept} onSave={handleSave} onCancel={() => setModal(null)} loading={saving} />}
+      <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.mode === 'create' ? 'New department' : 'Edit department'}>
+        {modal && <DeptForm initial={modal.dept} onSave={handleSave} onCancel={() => setModal(null)} loading={saving} error={error} />}
       </Modal>
     </div>
   )

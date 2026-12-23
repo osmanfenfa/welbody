@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Plus, Trash2, Edit, Search, Camera, X, AlertCircle } from 'lucide-react'
+import { Plus, Trash2, Edit, Search, Camera } from 'lucide-react'
 import { listUsers, createUser, updateUser, deleteUser, uploadStaffPhoto, getStaffPhoto, deleteStaffPhoto } from '../../api/admin'
 import Badge from '../../components/Badge'
 import Modal from '../../components/Modal'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { errorMessage } from '../../utils/files'
+import { Field, FormActions, FormError, FormGrid } from '../../components/form'
 
 const ROLES = ['DOCTOR', 'ATTENDING_DOCTOR', 'NURSE', 'SURGEON', 'TRIAGE', 'LAB_TECHNICIAN', 'PHARMACIST']
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -54,25 +55,18 @@ function PhotoPicker({ user, file, onFile, removed, onRemove }) {
   const shown = preview || stored
 
   return (
-    <div className="flex items-center gap-4">
-      <div className="h-24 w-[4.8rem] rounded-lg overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+    <div className="flex sm:flex-col items-center gap-3 shrink-0">
+      <label className="group relative h-28 w-[5.6rem] cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center" title="Photo for the ID card">
         {shown
           ? <img src={shown} alt="Staff photo" className="h-full w-full object-cover" />
           : <Camera className="h-6 w-6 text-slate-400" />}
-      </div>
-      <div className="space-y-2">
-        <label className="btn-secondary cursor-pointer text-xs py-1.5">
-          <Camera className="h-3.5 w-3.5" />{shown ? 'Change photo' : 'Add photo'}
-          <input type="file" accept={PHOTO_TYPES.join(',')} capture="user" className="sr-only" onChange={pick} />
-        </label>
-        {shown && (
-          <button type="button" onClick={() => { onFile(null); if (stored) onRemove() }} className="btn-ghost text-xs py-1 px-2 text-red-600 hover:bg-red-50">
-            <X className="h-3.5 w-3.5" />Remove
-          </button>
-        )}
-        <p className="text-xs text-slate-400">Passport-style, face centred. Printed on the ID card.</p>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-      </div>
+        <span className="absolute inset-x-0 bottom-0 bg-slate-900/60 py-1 text-center text-[11px] font-medium text-white opacity-0 transition group-hover:opacity-100">{shown ? 'Change' : 'Add photo'}</span>
+        <input type="file" accept={PHOTO_TYPES.join(',')} capture="user" className="sr-only" onChange={pick} />
+      </label>
+      {shown && (
+        <button type="button" onClick={() => { onFile(null); if (stored) onRemove() }} className="text-xs text-red-600 hover:underline">Remove</button>
+      )}
+      {error && <p className="text-xs text-red-600 max-w-[7rem] text-center">{error}</p>}
     </div>
   )
 }
@@ -88,39 +82,32 @@ function UserForm({ initial, onSave, onCancel, loading, error }) {
   const isAdmin = initial?.role === 'ADMIN'
 
   return (
-    <form onSubmit={e => { e.preventDefault(); onSave(f, { photo, removePhoto }) }} className="space-y-5">
-      {error && (
-        <div className="flex items-start gap-2 p-3 rounded-lg border bg-red-50 border-red-200">
-          <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 shrink-0" /><p className="text-sm text-red-600">{error}</p>
+    <form onSubmit={e => { e.preventDefault(); onSave(f, { photo, removePhoto }) }} className="space-y-4">
+      <FormError error={error} />
+      <div className="flex flex-col sm:flex-row gap-5">
+        <PhotoPicker user={initial} file={photo} onFile={(file) => { setPhoto(file); if (file) setRemovePhoto(false) }}
+          removed={removePhoto} onRemove={() => setRemovePhoto(true)} />
+        <div className="flex-1">
+          <FormGrid>
+            <Field label="Full name" required><input className="input" value={f.full_name} onChange={set('full_name')} required autoFocus /></Field>
+            <Field label="Username" required><input className="input" value={f.username} onChange={set('username')} required minLength={3} disabled={!!initial} /></Field>
+            <Field label="Role">
+              {isAdmin
+                ? <input className="input" value="Admin" disabled />
+                : (
+                  <select className="input" value={f.role} onChange={set('role')}>
+                    {ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
+                  </select>
+                )}
+            </Field>
+            {!initial && <Field label="Password" required><input className="input" type="password" minLength={8} value={f.password} onChange={set('password')} required autoComplete="new-password" placeholder="8+ characters" /></Field>}
+            <Field label="Phone"><input className="input" type="tel" value={f.phone} onChange={set('phone')} maxLength={50} /></Field>
+            <Field label="Email"><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
+            <Field label="Address" full><input className="input" value={f.address} onChange={set('address')} maxLength={300} /></Field>
+          </FormGrid>
         </div>
-      )}
-      <PhotoPicker user={initial} file={photo} onFile={(file) => { setPhoto(file); if (file) setRemovePhoto(false) }}
-        removed={removePhoto} onRemove={() => setRemovePhoto(true)} />
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div><label className="label">Full Name</label><input className="input" value={f.full_name} onChange={set('full_name')} required /></div>
-        <div><label className="label">Username</label><input className="input" value={f.username} onChange={set('username')} required minLength={3} disabled={!!initial} /></div>
-        <div><label className="label">Phone</label><input className="input" type="tel" value={f.phone} onChange={set('phone')} maxLength={50} placeholder="+232 76 123 456" /></div>
-        <div><label className="label">Email</label><input className="input" type="email" value={f.email} onChange={set('email')} /></div>
-        <div className="md:col-span-2">
-          <label className="label">Address</label>
-          <textarea className="input" rows={2} value={f.address} onChange={set('address')} maxLength={300} placeholder="House number, street, town" />
-        </div>
-        <div>
-          <label className="label">Role</label>
-          {isAdmin
-            ? <input className="input" value="Admin" disabled />
-            : (
-              <select className="input" value={f.role} onChange={set('role')}>
-                {ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
-              </select>
-            )}
-        </div>
-        {!initial && <div><label className="label">Password</label><input className="input" type="password" minLength={8} value={f.password} onChange={set('password')} required autoComplete="new-password" /></div>}
       </div>
-      <div className="flex gap-3 pt-1">
-        <button type="submit" disabled={loading} className="btn-primary">{loading ? 'Saving…' : 'Save'}</button>
-        <button type="button" onClick={onCancel} className="btn-secondary">Cancel</button>
-      </div>
+      <FormActions saving={loading} onCancel={onCancel} />
     </form>
   )
 }
@@ -251,7 +238,7 @@ export default function AdminUsers() {
         </div>
       )}
 
-      <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.mode === 'create' ? 'Add Staff Member' : 'Edit Staff Member'} size="lg">
+      <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.mode === 'create' ? 'Add staff' : 'Edit staff'} size="lg">
         {modal && <UserForm key={`${modal.mode}-${modal.user?.user_id || 'new'}`} initial={modal.user} onSave={handleSave}
           onCancel={() => setModal(null)} loading={saving} error={formError} />}
       </Modal>

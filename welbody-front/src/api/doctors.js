@@ -4,6 +4,8 @@ export const getDoctorPatient       = (id) => client.get(`/doctor/patients/${id}
 export const createConsultation     = (pid, d) => client.post(`/doctor/patients/${pid}/consultations`, d)
 export const listConsultations      = (pid) => client.get(`/doctor/patients/${pid}/consultations`)
 export const createLabRequest       = (pid, d) => client.post(`/doctor/patients/${pid}/lab-requests`, d)
+// Several tests in one order: { test_type_ids, other_tests, priority, clinical_indication }
+export const createLabRequests      = (pid, d) => client.post(`/doctor/patients/${pid}/lab-requests/batch`, d)
 export const listLabRequests        = (pid) => client.get(`/doctor/patients/${pid}/lab-requests`)
 export const listLabResults         = (pid) => client.get(`/doctor/patients/${pid}/lab-results`)
 export const createPrescription     = (pid, d) => client.post(`/doctor/patients/${pid}/prescriptions`, d)

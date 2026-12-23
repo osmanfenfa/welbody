@@ -10,6 +10,7 @@ import Modal from '../../components/Modal'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { useAuth } from '../../contexts/AuthContext'
+import { Field, FormActions, FormError, FormGrid } from '../../components/form'
 
 const STATUS_ACTIONS = {
   scheduled:   ['confirmed', 'cancelled'],
@@ -42,42 +43,29 @@ function AppointmentForm({ onSave, onCancel, saving, error }) {
 
   return (
     <form onSubmit={e => { e.preventDefault(); onSave(f) }} className="space-y-4">
-      {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
-      <div>
-        <label className="label">Patient *</label>
-        <PatientPicker value={f.patient_id} onChange={v => setF(p => ({ ...p, patient_id: v }))} />
-      </div>
-      <div>
-        <label className="label">Doctor *</label>
-        <select className="input" value={f.doctor_id} onChange={set('doctor_id')} required>
-          <option value="">{doctors.length ? 'Select doctor' : 'No active doctors — the admin must add one'}</option>
-          {doctors.map(d => <option key={d.user_id} value={d.user_id}>{d.name}{d.department_name ? ` · ${d.department_name}` : ''}</option>)}
-        </select>
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="label">Type</label>
-          <select className="input" value={f.appointment_type} onChange={set('appointment_type')}>
-            {APPT_TYPES.map(t => <option key={t} value={t}>{t.replace('_',' ')}</option>)}
+      <FormError error={error} />
+      <FormGrid>
+        <Field label="Patient" required full><PatientPicker value={f.patient_id} onChange={v => setF(p => ({ ...p, patient_id: v }))} /></Field>
+        <Field label="Doctor" required full>
+          <select className="input" value={f.doctor_id} onChange={set('doctor_id')} required>
+            <option value="">{doctors.length ? 'Select doctor' : 'No doctors yet'}</option>
+            {doctors.map(d => <option key={d.user_id} value={d.user_id}>{d.name}{d.department_name ? ` · ${d.department_name}` : ''}</option>)}
           </select>
-        </div>
-        <div>
-          <label className="label">Duration (min)</label>
-          <input className="input" type="number" min="5" max="480" value={f.duration_minutes} onChange={set('duration_minutes')} />
-        </div>
-      </div>
-      <div>
-        <label className="label">Date & Time *</label>
-        <input className="input" type="datetime-local" value={f.scheduled_date} onChange={set('scheduled_date')} required min={minDate} />
-      </div>
-      <div>
-        <label className="label">Reason</label>
-        <textarea className="input" rows={2} value={f.reason} onChange={set('reason')} placeholder="Reason for appointment…" />
-      </div>
-      <div className="flex gap-3 pt-2">
-        <button type="submit" disabled={saving} className="btn-primary">{saving?'Booking…':'Book Appointment'}</button>
-        <button type="button" onClick={onCancel} className="btn-secondary">Cancel</button>
-      </div>
+        </Field>
+        <Field label="Date and time" required><input className="input" type="datetime-local" value={f.scheduled_date} onChange={set('scheduled_date')} required min={minDate} /></Field>
+        <Field label="Duration">
+          <select className="input" value={f.duration_minutes} onChange={set('duration_minutes')}>
+            {[15, 30, 45, 60, 90, 120].map(m => <option key={m} value={m}>{m} min</option>)}
+          </select>
+        </Field>
+        <Field label="Type">
+          <select className="input capitalize" value={f.appointment_type} onChange={set('appointment_type')}>
+            {APPT_TYPES.map(t => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
+          </select>
+        </Field>
+        <Field label="Reason"><input className="input" value={f.reason} onChange={set('reason')} /></Field>
+      </FormGrid>
+      <FormActions saving={saving} onCancel={onCancel} label="Book" savingLabel="Booking…" />
     </form>
   )
 }
@@ -178,7 +166,7 @@ export default function Appointments() {
         </div>
       )}
 
-      <Modal open={modal} onClose={() => setModal(false)} title="Book Appointment" size="lg">
+      <Modal open={modal} onClose={() => setModal(false)} title="Book appointment" size="lg">
         <AppointmentForm onSave={handleCreate} onCancel={() => setModal(false)} saving={saving} error={formError} />
       </Modal>
     </div>

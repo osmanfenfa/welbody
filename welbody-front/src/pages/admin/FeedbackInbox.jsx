@@ -40,7 +40,7 @@ function Item({ item, onSaved }) {
       </div>
       <p className="text-sm text-slate-700 mt-3 whitespace-pre-wrap">{item.message}</p>
       <div className="mt-4 space-y-2">
-        <textarea className="input" rows={2} placeholder="Reply to the sender (they see it in their Feedback page)…" value={response} onChange={e => setResponse(e.target.value)} />
+        <textarea className="input" rows={2} placeholder="Reply…" value={response} onChange={e => setResponse(e.target.value)} />
         <div className="flex items-center gap-2 flex-wrap">
           <select className="input w-auto" value={status} onChange={e => setStatus(e.target.value)}>
             {STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}

@@ -5,6 +5,8 @@ import Modal from '../../components/Modal'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { Play, CheckCircle, FlaskConical } from 'lucide-react'
+import { Field, FormActions, FormError, FormGrid, Segmented } from '../../components/form'
+import { errorMessage } from '../../utils/files'
 
 const TABS = [
   { key: 'pending',     label: 'Pending',     color: 'text-yellow-600' },
@@ -12,29 +14,26 @@ const TABS = [
   { key: 'completed',   label: 'Completed',   color: 'text-green-600'  },
 ]
 
-function ResultForm({ request, onSave, onCancel, saving }) {
+function ResultForm({ request, onSave, onCancel, saving, error }) {
   const [f, setF] = useState({ result_data: '', result_numeric: '', result_unit: '', reference_range: '', interpretation: '', abnormal_flag: 'Normal', technician_name: '' })
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }))
   return (
     <form onSubmit={e => { e.preventDefault(); onSave({ ...f, request_id: request.request_id, patient_id: request.patient_id, test_type: request.test_type }) }} className="space-y-4">
-      <div className="p-3 bg-slate-50 rounded-lg mb-2">
-        <p className="text-sm font-medium">{request.test_type}</p>
-        <p className="text-xs text-slate-500">Patient: {request.patient_id} · Priority: {request.priority}</p>
+      <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+        <p className="text-sm font-medium text-slate-800">{request.test_type}</p>
+        <p className="text-xs text-slate-500">{request.patient_id} · {request.priority}</p>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="md:col-span-2"><label className="label">Result Data *</label><textarea className="input" rows={3} value={f.result_data} onChange={set('result_data')} required placeholder="Detailed test results…" /></div>
-        <div><label className="label">Numeric Result</label><input className="input" type="number" step="any" value={f.result_numeric} onChange={set('result_numeric')} /></div>
-        <div><label className="label">Unit</label><input className="input" value={f.result_unit} onChange={set('result_unit')} placeholder="e.g. mg/dL" /></div>
-        <div><label className="label">Reference Range</label><input className="input" value={f.reference_range} onChange={set('reference_range')} placeholder="e.g. 70-110 mg/dL" /></div>
-        <div><label className="label">Abnormal Flag</label>
-          <select className="input" value={f.abnormal_flag} onChange={set('abnormal_flag')}>
-            <option value="Normal">Normal</option><option value="Abnormal">Abnormal</option><option value="Critical">Critical</option>
-          </select>
-        </div>
-        <div className="md:col-span-2"><label className="label">Interpretation</label><textarea className="input" rows={2} value={f.interpretation} onChange={set('interpretation')} /></div>
-        <div><label className="label">Technician Name</label><input className="input" value={f.technician_name} onChange={set('technician_name')} /></div>
-      </div>
-      <div className="flex gap-3 pt-2"><button type="submit" disabled={saving} className="btn-primary">{saving?'Submitting…':'Submit Result'}</button><button type="button" onClick={onCancel} className="btn-secondary">Cancel</button></div>
+      <FormError error={error} />
+      <Segmented size="sm" value={f.abnormal_flag} onChange={v => setF(p => ({ ...p, abnormal_flag: v }))} options={['Normal', 'Abnormal', 'Critical']} />
+      <FormGrid cols={3}>
+        <Field label="Result" required full><textarea className="input" rows={3} value={f.result_data} onChange={set('result_data')} required autoFocus /></Field>
+        <Field label="Value"><input className="input" type="number" step="any" value={f.result_numeric} onChange={set('result_numeric')} /></Field>
+        <Field label="Unit"><input className="input" value={f.result_unit} onChange={set('result_unit')} placeholder="mg/dL" /></Field>
+        <Field label="Range"><input className="input" value={f.reference_range} onChange={set('reference_range')} placeholder="70-110" /></Field>
+        <Field label="Interpretation" span={2}><input className="input" value={f.interpretation} onChange={set('interpretation')} /></Field>
+        <Field label="Technician"><input className="input" value={f.technician_name} onChange={set('technician_name')} /></Field>
+      </FormGrid>
+      <FormActions saving={saving} onCancel={onCancel} label="Submit result" savingLabel="Submitting…" />
     </form>
   )
 }
@@ -65,9 +64,12 @@ export default function LabQueue() {
     try { await startRequest(requestId); load(tab) } finally { setActing(null) }
   }
 
+  const [formError, setFormError] = useState('')
   const handleSubmitResult = async (formData) => {
-    setSaving(true)
-    try { await submitResult(formData); setModal(null); load(tab) } finally { setSaving(false) }
+    setSaving(true); setFormError('')
+    try { await submitResult(formData); setModal(null); load(tab) }
+    catch (e) { setFormError(errorMessage(e, 'Could not submit')) }
+    finally { setSaving(false) }
   }
 
   const items = data[tab] || []
@@ -108,7 +110,7 @@ export default function LabQueue() {
                   </button>
                 )}
                 {tab === 'in_progress' && (
-                  <button onClick={() => setModal(r)} className="btn-primary text-xs py-1.5">
+                  <button onClick={() => { setFormError(''); setModal(r) }} className="btn-primary text-xs py-1.5">
                     <CheckCircle className="h-3 w-3" /> Submit Result
                   </button>
                 )}
@@ -121,8 +123,8 @@ export default function LabQueue() {
         </div>
       )}
 
-      <Modal open={!!modal} onClose={() => setModal(null)} title="Submit Lab Result" size="lg">
-        {modal && <ResultForm request={modal} onSave={handleSubmitResult} onCancel={() => setModal(null)} saving={saving} />}
+      <Modal open={!!modal} onClose={() => setModal(null)} title="Lab result" size="lg">
+        {modal && <ResultForm request={modal} onSave={handleSubmitResult} onCancel={() => setModal(null)} saving={saving} error={formError} />}
       </Modal>
     </div>
   )

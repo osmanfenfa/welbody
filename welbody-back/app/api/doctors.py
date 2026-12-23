@@ -17,7 +17,7 @@ from app.models.prescription import Prescription, PrescriptionStatus
 from app.models.triage import Triage
 from app.models.user import User
 from app.schemas.consultation import ConsultationCreateRequest, ConsultationResponse
-from app.schemas.lab import LabRequestCreateRequest, LabRequestResponse, LabResultResponse
+from app.schemas.lab import LabRequestBatchCreateRequest, LabRequestCreateRequest, LabRequestResponse, LabResultResponse
 from app.schemas.prescription import PrescriptionCreateRequest, PrescriptionResponse
 from app.services import assignment_service
 from app.services.audit_service import AuditService
@@ -246,13 +246,7 @@ def request_lab_test(
     doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
     test_type, test_code = payload.test_type, payload.test_code
     if payload.test_type_id is not None:
-        # The shared catalog plus this hospital's own tests (RLS hides other hospitals').
-        catalog = db.query(LabTestType).filter(
-            LabTestType.id == payload.test_type_id, LabTestType.is_active == True,  # noqa: E712
-            or_(LabTestType.hospital_id.is_(None), LabTestType.hospital_id == hospital_id),
-        ).first()
-        if not catalog:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown lab test")
+        catalog = _catalog_tests(db, hospital_id, [payload.test_type_id])[0]
         test_type, test_code = catalog.name, catalog.code
     lab_request = LabRequest(
         request_id=_generate_id(db, LabRequest.request_id, "LAB"),
@@ -274,6 +268,59 @@ def request_lab_test(
     db.commit()
     db.refresh(lab_request)
     return lab_request
+
+def _catalog_tests(db: Session, hospital_id: str, ids: List[int]) -> List[LabTestType]:
+    """The requested catalog tests, in the order given; 400 if any is unknown or inactive.
+    Only the shared catalog and this hospital's own tests count (RLS also hides other hospitals')."""
+    found = {
+        t.id: t for t in db.query(LabTestType).filter(
+            LabTestType.id.in_(ids), LabTestType.is_active == True,  # noqa: E712
+            or_(LabTestType.hospital_id.is_(None), LabTestType.hospital_id == hospital_id),
+        )
+    }
+    if len(found) != len(set(ids)):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown lab test")
+    return [found[i] for i in ids]
+
+
+@router.post("/patients/{patient_id}/lab-requests/batch", response_model=List[LabRequestResponse],
+             status_code=status.HTTP_201_CREATED)
+def request_lab_tests(
+    patient_id: str,
+    payload: LabRequestBatchCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("lab.request.create")),
+    hospital_id: str = Depends(get_hospital_id),
+):
+    """Order several tests at once (checkboxes in the doctor's form). All or nothing."""
+    _get_patient_or_404(db, patient_id, hospital_id)
+    doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
+    tests = [(t.name, t.code) for t in _catalog_tests(db, hospital_id, payload.test_type_ids)]
+    tests += [(name, None) for name in payload.other_tests]
+    created = []
+    for test_type, test_code in tests:
+        lab_request = LabRequest(
+            request_id=_generate_id(db, LabRequest.request_id, "LAB"),
+            patient_id=patient_id,
+            hospital_id=hospital_id,
+            doctor_name=doctor_name,
+            doctor_id=doctor_id,
+            doctor_specialty=doctor_specialty,
+            test_type=test_type,
+            test_code=test_code,
+            priority=payload.priority,
+            status=TestStatus.REQUESTED,
+            clinical_indication=payload.clinical_indication,
+            relevant_patient_history=payload.relevant_patient_history,
+        )
+        db.add(lab_request)
+        db.flush()  # so the next generated ID sees this one
+        created.append(lab_request)
+    db.commit()
+    for lab_request in created:
+        db.refresh(lab_request)
+    return created
+
 
 @router.get("/patients/{patient_id}/lab-requests", response_model=List[LabRequestResponse])
 def list_patient_lab_requests(
