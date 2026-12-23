@@ -27,6 +27,12 @@ os.environ["DATABASE_URL"] = APP_URL
 os.environ["JWT_SECRET_KEY"] = secrets.token_urlsafe(48)
 os.environ["ENVIRONMENT"] = "test"
 os.environ["LOG_LEVEL"] = "WARNING"
+# Tests that need them turn these on (see test_security.py); everything else signs in
+# with a password only and is never rate limited.
+os.environ["ADMIN_MFA_REQUIRED"] = "false"
+os.environ["LOGIN_ATTEMPTS_PER_IP"] = "100000"
+os.environ["SIGNUPS_PER_IP_PER_HOUR"] = "100000"
+os.environ["FIELD_ENCRYPTION_KEYS"] = "k0bF0n2qk0mQ3gS1Tq6Jb2e3m2nZQ3m6c8q3m3lB9dE="
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -112,7 +118,10 @@ def clean_tables(migrated_database):
         # As the owner: the app role cannot see (or delete) rows outside a tenant.
         engine = create_engine(OWNER_URL)
         with engine.begin() as conn:
+            # audit_logs is append-only (migration 0006); only a test may lift that.
+            conn.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER audit_logs_no_truncate"))
             conn.execute(text("TRUNCATE " + ", ".join(Base.metadata.tables) + " CASCADE"))
+            conn.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER audit_logs_no_truncate"))
             _seed_lab_catalog(conn)
         engine.dispose()
     else:
@@ -127,10 +136,33 @@ def clean_tables(migrated_database):
                     conn.execute(table.delete())
 
 
+@pytest.fixture(autouse=True)
+def reset_counters():
+    from app.core.rate_limit import limiter
+    from app.services import monitor_service
+    limiter.reset()
+    monitor_service.reset()
+    yield
+
+
 @pytest.fixture
 def client(app):
     with TestClient(app) as c:
         yield c
+
+
+def all_routes(app):
+    """Every route of the app. Newer FastAPI keeps included routers nested instead
+    of copying their routes into app.routes, so walk them."""
+    def walk(routes):
+        for route in routes:
+            if hasattr(route, "original_router"):
+                yield from walk(route.original_router.routes)
+            else:
+                yield route
+    routes = list(walk(app.routes))
+    assert len(routes) > 50, "route walk found too few routes: the FastAPI internals changed again"
+    return routes
 
 
 def auth(token: str) -> dict:

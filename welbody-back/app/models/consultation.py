@@ -3,11 +3,11 @@ Consultation model for doctor's clinical findings and care notes
 Implements US-06: Document clinical findings, observations, and care notes
 """
 
-from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum as SQLEnum
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from datetime import datetime
 import enum
+from app.core.crypto import EncryptedText
 from app.db.base import Base
 
 class ConsultationType(str, enum.Enum):
@@ -37,16 +37,16 @@ class Consultation(Base):
     department_id = Column(String(50), ForeignKey("departments.department_id", ondelete="SET NULL"), nullable=True, index=True)
     consultation_type = Column(SQLEnum(ConsultationType), default=ConsultationType.INITIAL)
     status = Column(SQLEnum(ConsultationStatus), default=ConsultationStatus.PENDING)
-    chief_complaint = Column(Text, nullable=True)
-    history_of_present_illness = Column(Text, nullable=True)
-    physical_examination = Column(Text, nullable=True)
-    assessment = Column(Text, nullable=True)
-    diagnosis = Column(Text, nullable=True)
-    differential_diagnosis = Column(Text, nullable=True)
-    treatment_plan = Column(Text, nullable=True)
-    care_notes = Column(Text, nullable=True)
-    findings = Column(Text, nullable=True)
-    observations = Column(Text, nullable=True)
+    chief_complaint = Column(EncryptedText, nullable=True)
+    history_of_present_illness = Column(EncryptedText, nullable=True)
+    physical_examination = Column(EncryptedText, nullable=True)
+    assessment = Column(EncryptedText, nullable=True)
+    diagnosis = Column(EncryptedText, nullable=True)
+    differential_diagnosis = Column(EncryptedText, nullable=True)
+    treatment_plan = Column(EncryptedText, nullable=True)
+    care_notes = Column(EncryptedText, nullable=True)
+    findings = Column(EncryptedText, nullable=True)
+    observations = Column(EncryptedText, nullable=True)
     
     # Timestamps
     consultation_date = Column(DateTime, server_default=func.now(), nullable=False)

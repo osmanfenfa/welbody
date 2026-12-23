@@ -12,6 +12,14 @@
   ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
   ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
   body { @apply bg-slate-50 text-slate-900 font-sans antialiased; }
+  /* A clear ring for keyboard users on links, rows and other custom controls. */
+  a:focus-visible, [role="button"]:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
 }
 
 @layer components {

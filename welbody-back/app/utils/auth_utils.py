@@ -5,7 +5,8 @@ from uuid import uuid4
 
 import bcrypt
 from fastapi import HTTPException, status
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 
 from app.core.config import settings
 

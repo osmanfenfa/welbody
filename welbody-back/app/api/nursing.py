@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 from typing import Literal, Optional
 from uuid import uuid4
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
@@ -90,8 +90,8 @@ def _parse_triage(raw: Optional[str]) -> dict:
 @router.get("/my-assignments")
 def my_assignments(
     status_filter: Optional[Literal["active", "pending", "completed", "cancelled"]] = None,
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("assignment.read.own")),
     hospital_id: str = Depends(get_hospital_id),

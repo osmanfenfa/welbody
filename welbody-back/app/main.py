@@ -32,6 +32,9 @@ from app.api.triage import router as triage_router  # noqa: E402
 from app.db.init_db import check_database  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.db.tenant import set_tenant  # noqa: E402
+from app.api.fhir import router as fhir_router  # noqa: E402
+from app.api.security import router as security_router  # noqa: E402
+from app.services import monitor_service  # noqa: E402
 from app.services.audit_service import AuditService  # noqa: E402
 
 logger = get_logger("welbody")
@@ -41,16 +44,23 @@ logger = get_logger("welbody")
 PHI_PATH_PREFIXES = (
     "/triage/", "/doctor/", "/nursing/", "/lab-technician/",
     "/pharmacy/patients/", "/pharmacy/prescriptions", "/appointments",
-    "/care-assignments", "/directory/patients",
+    "/care-assignments", "/directory/patients", "/fhir/",
 )
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
+    # The API returns data, never pages: nothing in a response may run, load or be framed.
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-site",
     # Responses contain patient data: never store them in browser or proxy caches.
     "Cache-Control": "no-store",
 }
+# The interactive docs load their scripts and styles from a CDN.
+DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 
 
 @asynccontextmanager
@@ -87,6 +97,7 @@ def _write_phi_audit(request: Request, status_code: int) -> None:
             method=request.method,
             status_code=status_code,
             ip_address=request.client.host if request.client else None,
+            patient_id=(request.path_params or {}).get("patient_id"),
         )
     finally:
         db.close()
@@ -121,11 +132,16 @@ async def request_context(request: Request, call_next):
 
     if request.url.path.startswith(PHI_PATH_PREFIXES):
         await run_in_threadpool(_write_phi_audit, request, response.status_code)
+    if response.status_code >= 500:
+        await run_in_threadpool(monitor_service.server_error, request.url.path)
 
     response.headers["X-Request-ID"] = request_id
+    is_docs = request.url.path.startswith(DOCS_PATHS)
     for name, value in SECURITY_HEADERS.items():
+        if is_docs and name in ("Content-Security-Policy", "Cross-Origin-Resource-Policy"):
+            continue
         response.headers.setdefault(name, value)
-    if settings.ENVIRONMENT == "production":
+    if settings.ENVIRONMENT == "production" or settings.COOKIE_SECURE:
         response.headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
     return response
 
@@ -136,14 +152,15 @@ app.add_middleware(
     allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
-    expose_headers=["X-Request-ID"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
+    expose_headers=["X-Request-ID", "Content-Disposition", "Retry-After"],
 )
 
 for router in (
     auth_router, admin_router, appointments_router, departments_router, doctor_router,
     inventory_router, laboratory_router, nursing_router, pharmacy_router, triage_router,
     analytics_router, assignments_router, badges_router, directory_router, feedback_router, lab_catalog_router,
+    fhir_router, security_router,
 ):
     app.include_router(router)
 

@@ -3,7 +3,7 @@ Lab service for managing laboratory tests and results
 Request laboratory tests
 Review laboratory results
 """
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from datetime import datetime
 from app.db.tenant import system_access
 from app.models.lab import LabRequest, LabResult
@@ -245,7 +245,6 @@ class LabService:
     def get_workload_summary(db: Session, hospital_id: str) -> dict:
         """Get lab technician workload summary for a hospital"""
         today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        hq = {"hospital_id": hospital_id}
         active = ["requested", "pending", "in_progress"]
 
         def cnt(model, *filters):
@@ -267,5 +266,6 @@ class LabService:
         """Get all completed lab requests for a hospital"""
         q = db.query(LabRequest).filter(LabRequest.hospital_id == hospital_id, LabRequest.status == "completed")
         total = q.count()
-        requests = q.order_by(LabRequest.updated_at.desc()).offset(skip).limit(limit).all()
+        requests = (q.options(selectinload(LabRequest.result))
+                    .order_by(LabRequest.updated_at.desc(), LabRequest.id.desc()).offset(skip).limit(limit).all())
         return total, requests

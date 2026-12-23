@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown, Search, X } from 'lucide-react'
+import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown, Search, X, FileJson, Siren } from 'lucide-react'
 import {
   getDoctorPatient, listConsultations, listLabRequests, listLabResults, listPrescriptions, listAssignments,
-  createConsultation, createLabRequests, createPrescription, getPatientReport,
+  createConsultation, createLabRequests, createPrescription, getPatientReport, exportFhir,
 } from '../../api/doctors'
 import { getPatient, getPatientCard } from '../../api/patients'
 import { getAssignedPatient } from '../../api/nursing'
@@ -16,9 +16,11 @@ import AssignmentForm from '../../components/AssignmentForm'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { Field as FormField, FormActions, FormError, FormGrid, Segmented } from '../../components/form'
+import EmergencyAccess from '../../components/EmergencyAccess'
+import { useT } from '../../i18n/I18nProvider'
 import { useAuth } from '../../contexts/AuthContext'
 import { fmtDate, fmtDateTime } from '../../utils/dates'
-import { blobErrorMessage, errorMessage, openBlob } from '../../utils/files'
+import { blobErrorMessage, downloadBlob, errorMessage, openBlob } from '../../utils/files'
 
 const ALL_TABS = {
   overview:      { label: 'Overview',      icon: Activity },
@@ -216,6 +218,7 @@ export default function PatientDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { user, can } = useAuth()
+  const { t } = useT()
   const role = user?.role
   const isCareStaff = role === 'NURSE' || role === 'SURGEON'
   const tabs = tabsFor(role)
@@ -231,21 +234,29 @@ export default function PatientDetail() {
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState('')
+  // 403 care_team_only: the patient is not in this doctor's care (emergency access possible).
+  const [denied, setDenied] = useState(null)
+  const [version, setVersion] = useState(0)
 
   useEffect(() => {
     // Each role reads the patient through the endpoint its permissions allow.
     const fetch = (role === 'DOCTOR' || role === 'ATTENDING_DOCTOR') ? getDoctorPatient : isCareStaff ? getAssignedPatient : getPatient
     fetch(id)
       .then(r => {
+        setDenied(null)
         if (isCareStaff) {
           setRecord(r.data); setPatient(r.data.patient); setTriage(r.data.triage)
         } else {
           setPatient(r.data); setTriage(r.data.latest_triage)
         }
       })
-      .catch(() => setPatient(null))
+      .catch((err) => {
+        const detail = err.response?.data?.detail
+        setDenied(err.response?.status === 403 && detail?.code === 'care_team_only' ? detail : null)
+        setPatient(null)
+      })
       .finally(() => setLoading(false))
-  }, [id, role, isCareStaff])
+  }, [id, role, isCareStaff, version])
 
   const loadTab = useCallback(async (t, force = false) => {
     if (t === 'overview' || isCareStaff) return // care staff data came with the record
@@ -297,7 +308,15 @@ export default function PatientDetail() {
     finally { setBusy('') }
   }
 
+  const fhir = async () => {
+    setBusy('fhir')
+    try { downloadBlob(await exportFhir(id), `${id}-fhir.json`) }
+    catch (e) { alert(await blobErrorMessage(e, 'Could not export')) }
+    finally { setBusy('') }
+  }
+
   if (loading) return <PageLoader />
+  if (denied) return <EmergencyAccess denied={denied} onGranted={() => { setLoading(true); setVersion(v => v + 1) }} />
   if (!patient) return <div className="text-center text-slate-500 py-16">Patient not found, or you do not have access to this patient.</div>
 
   const isDoctor = role === 'DOCTOR'
@@ -309,6 +328,11 @@ export default function PatientDetail() {
 
   return (
     <div>
+      {patient.access === 'emergency' && (
+        <div role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <Siren className="h-4 w-4" aria-hidden="true" />{t('emergency.active', { time: fmtDateTime(patient.emergency_access_until) })}
+        </div>
+      )}
       {/* Patient header */}
       <div className="flex items-start gap-4 mb-6">
         <button onClick={() => navigate(-1)} className="btn-ghost p-2 rounded-lg shrink-0 mt-0.5" aria-label="Back"><ArrowLeft className="h-5 w-5" /></button>
@@ -335,6 +359,11 @@ export default function PatientDetail() {
               )}
               {can('report.generate') && (
                 <button onClick={() => pdf('report')} disabled={busy === 'report'} className="btn-secondary"><FileDown className="h-4 w-4" />{busy === 'report' ? 'Generating…' : 'Medical report'}</button>
+              )}
+              {can('fhir.export') && (
+                <button onClick={fhir} disabled={busy === 'fhir'} className="btn-secondary" title="HL7 FHIR R4 record, for another hospital or a national system">
+                  <FileJson className="h-4 w-4" aria-hidden="true" />{busy === 'fhir' ? 'Exporting…' : 'FHIR export'}
+                </button>
               )}
             </div>
           </div>

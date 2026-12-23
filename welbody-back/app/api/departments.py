@@ -1,6 +1,5 @@
 from uuid import uuid4
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.department import Department
@@ -24,8 +23,8 @@ def _get_or_404(db: Session, department_id: str, hospital_id: str) -> Department
 
 @router.get("", response_model=DepartmentListResponse)
 def list_departments(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     active_only: bool = True,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("department.read")),

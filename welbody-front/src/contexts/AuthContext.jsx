@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react'
-import { login as apiLogin, logout as apiLogout, adminSignup as apiSignup, badgeLogin as apiBadgeLogin } from '../api/auth'
+import { login as apiLogin, logout as apiLogout, adminSignup as apiSignup, badgeLogin as apiBadgeLogin, mfaVerify as apiMfaVerify } from '../api/auth'
 import { refreshSession, setAccessToken, setSessionExpiredHandler } from '../api/client'
+import { flushOutbox, setOfflineUser } from '../utils/offline'
 
 const AuthContext = createContext(null)
 
@@ -10,28 +11,41 @@ const toUser = (data) => ({
   role: data.role,
   hospital_id: data.hospital_id,
   permissions: data.permissions || [],
+  idle_timeout_minutes: data.idle_timeout_minutes || 15,
+  mfa_enabled: !!data.mfa_enabled,
 })
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   // True until we know whether the refresh cookie still holds a valid session.
   const [restoring, setRestoring] = useState(true)
+  // Why the last session ended ("idle" | "expired"), shown on the sign-in page.
+  const [signedOutReason, setSignedOutReason] = useState(null)
+  const [idleMinutes, setIdleMinutes] = useState(15)
 
   useEffect(() => {
     // Drop any credentials an older version of the app left in storage.
     localStorage.removeItem('wb_token')
     localStorage.removeItem('wb_user')
 
-    setSessionExpiredHandler(() => setUser(null))
+    setSessionExpiredHandler(() => { setUser((u) => { if (u) setSignedOutReason('expired'); return null }) })
     refreshSession()
-      .then((data) => setUser(toUser(data)))
+      .then((data) => { const u = toUser(data); setIdleMinutes(u.idle_timeout_minutes); setUser(u) })
       .catch(() => setUser(null))
       .finally(() => setRestoring(false))
   }, [])
 
+  // The offline outbox belongs to whoever is signed in; send what waited for them.
+  useEffect(() => {
+    setOfflineUser(user?.user_id)
+    if (user) flushOutbox()
+  }, [user])
+
   const startSession = useCallback((data) => {
+    setSignedOutReason(null)
     setAccessToken(data.access_token)
     const u = toUser(data)
+    setIdleMinutes(u.idle_timeout_minutes)
     setUser(u)
     return u
   }, [])
@@ -46,15 +60,23 @@ export function AuthProvider({ children }) {
     return startSession(data)
   }, [startSession])
 
+  // Second sign-in step; a 6-digit code or a recovery code.
+  const verifyMfa = useCallback(async (token, code) => {
+    const { data } = await apiMfaVerify(token, code)
+    return startSession(data)
+  }, [startSession])
+
   const signup = useCallback(async (payload) => {
     const { data } = await apiSignup(payload)
     return startSession(data)
   }, [startSession])
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (reason = null) => {
     try { await apiLogout() } catch { /* already logged out on the server */ }
     setAccessToken(null)
     setUser(null)
+    setSignedOutReason(reason)
+    window.dispatchEvent(new Event('wb:logout')) // clears offline caches (utils/offline.js)
   }, [])
 
   const hasRole = useCallback((...roles) => {
@@ -64,7 +86,10 @@ export function AuthProvider({ children }) {
   const can = useCallback((permission) => !!user?.permissions?.includes(permission), [user])
 
   return (
-    <AuthContext.Provider value={{ user, login: loginFn, loginWithBadge, signup, logout, hasRole, can, restoring, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{
+      user, login: loginFn, loginWithBadge, signup, logout, hasRole, can, restoring, isAuthenticated: !!user,
+      verifyMfa, startSession, signedOutReason, idleMinutes,
+    }}>
       {children}
     </AuthContext.Provider>
   )

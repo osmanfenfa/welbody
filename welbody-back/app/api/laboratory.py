@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from datetime import datetime
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.lab import LabRequest, LabResult
-from app.schemas.lab import LabRequestResponse, LabResultCreateRequest, LabResultResponse
+from app.schemas.lab import LabQueueItem, LabRequestResponse, LabResultCreateRequest, LabResultResponse
 from app.services.lab_service import LabService
 
 router = APIRouter(
@@ -19,20 +19,24 @@ def _hospital(hospital_id: str = Depends(get_hospital_id)) -> str:
     return hospital_id
 
 
+def _queue(requests) -> list[dict]:
+    return [LabQueueItem.model_validate(r).model_dump(mode="json") for r in requests]
+
+
 @router.get("/requests/pending")
-def get_pending_requests(skip: int = 0, limit: int = 50, db: Session = Depends(get_db), hid: str = Depends(_hospital)):
+def get_pending_requests(skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500), db: Session = Depends(get_db), hid: str = Depends(_hospital)):
     total, requests = LabService.get_all_pending_requests(db, hid, skip, limit)
-    return {"total_pending": total, "requests": requests}
+    return {"total_pending": total, "requests": _queue(requests)}
 
 
 @router.get("/requests/in-progress")
-def get_in_progress_requests(skip: int = 0, limit: int = 50, db: Session = Depends(get_db), hid: str = Depends(_hospital)):
+def get_in_progress_requests(skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500), db: Session = Depends(get_db), hid: str = Depends(_hospital)):
     total, requests = LabService.get_in_progress_requests(db, hid, skip, limit)
-    return {"total_in_progress": total, "requests": requests}
+    return {"total_in_progress": total, "requests": _queue(requests)}
 
 
 @router.get("/requests/by-type/{test_type}")
-def get_requests_by_type(test_type: str, skip: int = 0, limit: int = 50, db: Session = Depends(get_db), hid: str = Depends(_hospital)):
+def get_requests_by_type(test_type: str, skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500), db: Session = Depends(get_db), hid: str = Depends(_hospital)):
     q = db.query(LabRequest).filter(
         LabRequest.hospital_id == hid, LabRequest.test_type == test_type,
         LabRequest.status.in_(["requested", "pending", "in_progress"])
@@ -41,7 +45,7 @@ def get_requests_by_type(test_type: str, skip: int = 0, limit: int = 50, db: Ses
 
 
 @router.get("/requests/by-priority/{priority}")
-def get_requests_by_priority(priority: str, skip: int = 0, limit: int = 50, db: Session = Depends(get_db), hid: str = Depends(_hospital)):
+def get_requests_by_priority(priority: str, skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500), db: Session = Depends(get_db), hid: str = Depends(_hospital)):
     if priority not in ["emergency", "urgent", "routine"]:
         raise HTTPException(status_code=400, detail="Priority must be: emergency, urgent, or routine")
     q = db.query(LabRequest).filter(
@@ -76,6 +80,10 @@ def submit_lab_result(result_data: LabResultCreateRequest, db: Session = Depends
     req = db.query(LabRequest).filter(LabRequest.request_id == result_data.request_id, LabRequest.hospital_id == hid).first()
     if not req:
         raise HTTPException(status_code=404, detail="Lab request not found")
+    if req.status == "completed" or req.result is not None:
+        raise HTTPException(status_code=409, detail="A result was already submitted for this test")
+    if req.status == "cancelled":
+        raise HTTPException(status_code=409, detail="This test was cancelled")
     return LabService.submit_lab_result(db, req.patient_id, result_data, hid)
 
 
@@ -88,9 +96,9 @@ def get_result_details(result_id: str, db: Session = Depends(get_db), hid: str =
 
 
 @router.get("/completed")
-def get_completed_requests(skip: int = 0, limit: int = 50, db: Session = Depends(get_db), hid: str = Depends(_hospital)):
+def get_completed_requests(skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500), db: Session = Depends(get_db), hid: str = Depends(_hospital)):
     total, requests = LabService.get_completed_requests(db, hid, skip, limit)
-    return {"total_completed": total, "requests": requests}
+    return {"total_completed": total, "requests": _queue(requests)}
 
 
 @router.get("/workload-summary")

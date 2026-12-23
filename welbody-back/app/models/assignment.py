@@ -4,7 +4,6 @@ Assignment model for staff assignments to patients
 from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Enum as SQLEnum
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from datetime import datetime
 import enum
 from app.db.base import Base
 

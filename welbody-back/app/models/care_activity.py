@@ -2,6 +2,7 @@ from sqlalchemy import Column, String, Integer, DateTime, Text, Boolean, Enum as
 from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
+from app.core.crypto import EncryptedText
 from app.db.base import Base
 
 class ActivityType(str, enum.Enum):
@@ -28,13 +29,13 @@ class CareActivity(Base):
     staff_role = Column(String(100), nullable=True)
     activity_type = Column(SQLEnum(ActivityType), default=ActivityType.NOTE)
     description = Column(Text, nullable=True)
-    observations = Column(Text, nullable=True)
-    findings = Column(Text, nullable=True)
-    vital_signs_recorded = Column(Text, nullable=True)
+    observations = Column(EncryptedText, nullable=True)
+    findings = Column(EncryptedText, nullable=True)
+    vital_signs_recorded = Column(EncryptedText, nullable=True)
     is_pre_operative = Column(Boolean, default=False)
     is_post_operative = Column(Boolean, default=False)
     procedure_type = Column(String(200), nullable=True)
-    notes_for_next_shift = Column(Text, nullable=True)
+    notes_for_next_shift = Column(EncryptedText, nullable=True)
     intervention_required = Column(Boolean, default=False)
     status = Column(SQLEnum(ActivityStatus), default=ActivityStatus.PLANNED)
 

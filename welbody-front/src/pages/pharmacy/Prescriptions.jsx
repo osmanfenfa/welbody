@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Search, CheckCircle, Pill, AlertTriangle } from 'lucide-react'
-import { prescriptionQueue, dispensePrescription, pharmacySummary } from '../../api/pharmacy'
+import { prescriptionQueue, pharmacySummary } from '../../api/pharmacy'
+import { cacheGet, cacheSet, isNetworkError, sendOrQueue } from '../../utils/offline'
+import { useT } from '../../i18n/I18nProvider'
+import { fmtTime } from '../../utils/dates'
 import Badge from '../../components/Badge'
 import StatCard from '../../components/StatCard'
 import { PageLoader } from '../../components/LoadingSpinner'
@@ -23,11 +26,22 @@ export default function Prescriptions() {
   const [loading, setLoading] = useState(true)
   const [dispensing, setDispensing] = useState(null)
   const [message, setMessage] = useState(null)
+  const [cachedAt, setCachedAt] = useState(null) // the list is the copy saved before going offline
+  const [queuedIds, setQueuedIds] = useState(() => new Set())
+  const { t } = useT()
 
   const load = useCallback(() => {
     setLoading(true)
+    const cacheName = `rx:${view}:${search}`
     Promise.all([prescriptionQueue({ status: view, q: search || undefined }), pharmacySummary()])
-      .then(([q, s]) => { setItems(q.data.prescriptions || []); setTotal(q.data.total || 0); setSummary(s.data) })
+      .then(([q, s]) => {
+        setItems(q.data.prescriptions || []); setTotal(q.data.total || 0); setSummary(s.data); setCachedAt(null)
+        cacheSet(cacheName, { items: q.data.prescriptions || [], total: q.data.total || 0, summary: s.data })
+      })
+      .catch((err) => {
+        const cached = isNetworkError(err) && cacheGet(cacheName)
+        if (cached) { setItems(cached.data.items); setTotal(cached.data.total); setSummary(cached.data.summary); setCachedAt(cached.at) }
+      })
       .finally(() => setLoading(false))
   }, [view, search])
 
@@ -36,9 +50,16 @@ export default function Prescriptions() {
   const handleDispense = async (rx) => {
     setDispensing(rx.prescription_id); setMessage(null)
     try {
-      const { data } = await dispensePrescription(rx.prescription_id)
-      setMessage({ ok: true, text: `Dispensed ${data.quantity} × ${rx.medication_name} to ${rx.patient_name}. ${data.remaining} left in stock.` })
-      load()
+      const res = await sendOrQueue({ url: `/pharmacy/prescriptions/${rx.prescription_id}/dispense`,
+        label: `${rx.medication_name} → ${rx.patient_name}` })
+      if (res.queued) {
+        setQueuedIds((s) => new Set(s).add(rx.prescription_id))
+        setMessage({ ok: true, text: t('offline.queuedDispense') })
+      } else {
+        const data = res.data
+        setMessage({ ok: true, text: `Dispensed ${data.quantity} × ${rx.medication_name} to ${rx.patient_name}. ${data.remaining} left in stock.` })
+        load()
+      }
     } catch (e) {
       setMessage({ ok: false, text: errorMessage(e, 'Dispense failed') })
     } finally { setDispensing(null) }
@@ -55,7 +76,7 @@ export default function Prescriptions() {
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="flex gap-2">
           {VIEWS.map(v => (
-            <button key={v.key} onClick={() => setView(v.key)}
+            <button key={v.key} onClick={() => setView(v.key)} aria-pressed={view === v.key}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${view === v.key ? 'bg-primary-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
               {v.label}
             </button>
@@ -67,6 +88,9 @@ export default function Prescriptions() {
         </div>
       </div>
 
+      {cachedAt && (
+        <p role="status" className="text-sm rounded-lg px-3 py-2 mb-4 border text-amber-800 bg-amber-50 border-amber-200">{t('offline.cached', { time: fmtTime(new Date(cachedAt)) })}</p>
+      )}
       {message && (
         <p className={`text-sm rounded-lg px-3 py-2 mb-4 border ${message.ok ? 'text-green-700 bg-green-50 border-green-200' : 'text-red-600 bg-red-50 border-red-200'}`}>{message.text}</p>
       )}
@@ -101,8 +125,8 @@ export default function Prescriptions() {
                         <span className={`text-xs ${m.in_stock == null ? 'text-red-600' : m.in_stock > 0 ? 'text-slate-500' : 'text-red-600'}`}>
                           {m.in_stock == null ? 'Not in inventory' : `${m.in_stock} in stock`}
                         </span>
-                        <button onClick={() => handleDispense(m)} disabled={dispensing === m.prescription_id} className="btn-primary text-xs py-1.5">
-                          <CheckCircle className="h-3 w-3" />{dispensing === m.prescription_id ? 'Dispensing…' : 'Dispense'}
+                        <button onClick={() => handleDispense(m)} disabled={dispensing === m.prescription_id || queuedIds.has(m.prescription_id)} className="btn-primary text-xs py-1.5">
+                          <CheckCircle className="h-3 w-3" />{queuedIds.has(m.prescription_id) ? 'Waiting to sync' : dispensing === m.prescription_id ? 'Dispensing…' : 'Dispense'}
                         </button>
                       </>
                     )}

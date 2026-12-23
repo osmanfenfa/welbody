@@ -2,6 +2,7 @@ from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
+from app.core.crypto import EncryptedText
 from app.db.base import Base
 
 
@@ -36,8 +37,8 @@ class Appointment(Base):
     status = Column(SQLEnum(AppointmentStatus), default=AppointmentStatus.SCHEDULED, nullable=False, index=True)
     scheduled_date = Column(DateTime, nullable=False, index=True)
     duration_minutes = Column(Integer, default=30, nullable=False)
-    reason = Column(Text, nullable=True)
-    notes = Column(Text, nullable=True)
+    reason = Column(EncryptedText, nullable=True)
+    notes = Column(EncryptedText, nullable=True)
     cancellation_reason = Column(Text, nullable=True)
     created_by = Column(String(50), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)

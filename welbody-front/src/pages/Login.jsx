@@ -1,16 +1,20 @@
 import { useCallback, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { User, Lock, Eye, EyeOff, LogIn, QrCode, AlertCircle, WifiOff } from 'lucide-react'
+import { User, Lock, Eye, EyeOff, LogIn, QrCode, AlertCircle, WifiOff, Clock } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import LoadingSpinner from '../components/LoadingSpinner'
 import Modal from '../components/Modal'
 import BadgeScanner from '../components/BadgeScanner'
 import AuthShell, { AuthField, AuthDivider, AuthAlert, authPrimaryBtn, authSecondaryBtn, authLink } from '../components/auth/AuthShell'
 import CardPasswordStep from '../components/auth/CardPasswordStep'
+import MfaStep from '../components/auth/MfaStep'
 import { needsPassword, cardHolderName } from '../utils/badge'
+import { mfaChallenge } from '../utils/mfa'
+import { LanguageSelect, useT } from '../i18n/I18nProvider'
 
 export default function Login() {
-  const { login, loginWithBadge } = useAuth()
+  const { login, loginWithBadge, signedOutReason, idleMinutes } = useAuth()
+  const { t } = useT()
   const navigate = useNavigate()
   const [form, setForm] = useState({ username: '', password: '' })
   const [showPassword, setShowPassword] = useState(false)
@@ -20,28 +24,31 @@ export default function Login() {
   const [badgeBusy, setBadgeBusy] = useState(false)
   // A valid card used on a device new to its owner: { code, name } until the password is given.
   const [cardStep, setCardStep] = useState(null)
+  // Password accepted, second step needed: { setup, token, name }.
+  const [mfa, setMfa] = useState(null)
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }))
+  const done = () => navigate('/dashboard', { replace: true })
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError({ msg: '', type: 'error' })
     if (!form.username || !form.password) {
-      setError({ msg: 'Please enter your username and password.', type: 'error' })
+      setError({ msg: t('auth.enterBoth'), type: 'error' })
       return
     }
     setLoading(true)
     try {
       await login(form.username.trim(), form.password)
-      navigate('/dashboard', { replace: true })
+      done()
     } catch (err) {
-      if (!err.response) {
-        setError({ msg: 'Cannot reach the server. Make sure the backend is running.', type: 'network' })
-      } else if (err.response.status === 401) {
-        setError({ msg: 'Invalid username or password.', type: 'error' })
-      } else {
+      const challenge = mfaChallenge(err)
+      if (challenge) { setMfa(challenge); setForm((f) => ({ ...f, password: '' })); return }
+      if (!err.response) setError({ msg: t('common.serverDown'), type: 'network' })
+      else if (err.response.status === 401) setError({ msg: t('auth.invalid'), type: 'error' })
+      else {
         const detail = err.response?.data?.detail
-        setError({ msg: typeof detail === 'string' ? detail : 'Something went wrong. Please try again.', type: 'error' })
+        setError({ msg: typeof detail === 'string' ? detail : t('common.error'), type: 'error' })
       }
     } finally {
       setLoading(false)
@@ -60,20 +67,28 @@ export default function Login() {
         return
       }
       setError({
-        msg: err.response?.data?.detail || (err.response ? 'Could not sign in with this card.' : 'Cannot reach the server.'),
+        msg: err.response?.data?.detail || (err.response ? t('common.error') : t('common.serverDown')),
         type: err.response ? 'error' : 'network',
       })
     } finally { setBadgeBusy(false) }
-  }, [loginWithBadge, navigate])
+  }, [loginWithBadge, navigate, t])
+
+  if (mfa) {
+    return (
+      <AuthShell heading={mfa.setup ? t('mfa.setupHeading') : t('mfa.heading')}>
+        <MfaStep challenge={mfa} onDone={done} onCancel={() => setMfa(null)} />
+      </AuthShell>
+    )
+  }
 
   if (cardStep) {
     return (
-      <AuthShell heading="Confirm it's you">
+      <AuthShell heading={t('auth.confirmItsYou')}>
         <CardPasswordStep
           name={cardStep.name}
           onSubmit={async (password) => {
             await loginWithBadge(cardStep.code, password)
-            navigate('/dashboard', { replace: true })
+            done()
           }}
           onCancel={() => setCardStep(null)}
         />
@@ -83,15 +98,19 @@ export default function Login() {
 
   return (
     <AuthShell
-      heading="Sign in to your account"
+      heading={t('auth.signInHeading')}
       footer={
-        <div className="mt-7 w-full max-w-[530px]">
+        <div className="mt-7 w-full max-w-[530px] space-y-4">
           <AuthDivider>
-            First time here? <Link to="/signup" className={authLink}>Create Admin Account</Link>
+            {t('auth.firstTime')} <Link to="/signup" className={authLink}>{t('auth.createAdmin')}</Link>
           </AuthDivider>
+          <div className="flex justify-center"><LanguageSelect dark /></div>
         </div>
       }
     >
+      {signedOutReason === 'idle' && !error.msg && (
+        <AuthAlert tone="warn" icon={Clock}>{t('auth.signedOutIdle', { minutes: idleMinutes })}</AuthAlert>
+      )}
       {error.msg && (
         <AuthAlert tone={error.type === 'network' ? 'warn' : 'error'} icon={error.type === 'network' ? WifiOff : AlertCircle}>
           {error.msg}
@@ -99,33 +118,33 @@ export default function Login() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <AuthField icon={User} type="text" placeholder="Username" aria-label="Username"
+        <AuthField icon={User} type="text" placeholder={t('auth.username')} aria-label={t('auth.username')}
           value={form.username} onChange={set('username')} autoComplete="username" autoFocus />
-        <AuthField icon={Lock} type={showPassword ? 'text' : 'password'} placeholder="Password" aria-label="Password"
+        <AuthField icon={Lock} type={showPassword ? 'text' : 'password'} placeholder={t('auth.password')} aria-label={t('auth.password')}
           value={form.password} onChange={set('password')} autoComplete="current-password"
           right={
             <button type="button" onClick={() => setShowPassword((s) => !s)}
               className="rounded-md p-1 text-white/80 hover:text-white focus:outline-none focus:ring-2 focus:ring-[#2fa9f6]/50"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}>
+              aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}>
               {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
             </button>
           } />
 
         <div className="pt-2">
           <button type="submit" disabled={loading} className={authPrimaryBtn}>
-            {loading ? <LoadingSpinner size="sm" /> : <><LogIn className="h-6 w-6" /> Sign in</>}
+            {loading ? <LoadingSpinner size="sm" /> : <><LogIn className="h-6 w-6" /> {t('auth.signIn')}</>}
           </button>
         </div>
       </form>
 
-      <div className="my-5"><AuthDivider>or</AuthDivider></div>
+      <div className="my-5"><AuthDivider>{t('auth.or')}</AuthDivider></div>
 
       <button type="button" className={authSecondaryBtn}
         onClick={() => { setError({ msg: '', type: 'error' }); setScanning(true) }}>
-        <QrCode className="h-5 w-5 text-[#2fa9f6]" /> Sign in with ID card
+        <QrCode className="h-5 w-5 text-[#2fa9f6]" /> {t('auth.withCard')}
       </button>
 
-      <Modal open={scanning} onClose={() => setScanning(false)} title="Scan your staff ID card">
+      <Modal open={scanning} onClose={() => setScanning(false)} title={t('auth.scanCard')}>
         {scanning && <BadgeScanner onCode={handleBadge} busy={badgeBusy} />}
       </Modal>
     </AuthShell>

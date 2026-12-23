@@ -18,7 +18,6 @@ export default function Assignments() {
   }, [])
 
   const active = assignments.filter(a => a.status === 'active')
-  const others = assignments.filter(a => a.status !== 'active')
 
   if (loading) return <PageLoader />
 

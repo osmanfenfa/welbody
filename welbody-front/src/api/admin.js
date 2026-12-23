@@ -15,3 +15,8 @@ export const revokeBadge     = (id) => client.post(`/admin/badges/${id}/revoke`)
 export const uploadStaffPhoto = (id, file) => client.put(`/admin/users/${id}/photo`, file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } })
 export const getStaffPhoto    = (id) => client.get(`/admin/users/${id}/photo`, { responseType: 'blob' })
 export const deleteStaffPhoto = (id) => client.delete(`/admin/users/${id}/photo`)
+// Security: alerts, emergency (break-glass) access review, who opened a patient's record.
+export const listSecurityAlerts = (p) => client.get('/admin/security-alerts', { params: p })
+export const acknowledgeAlert   = (id) => client.put(`/admin/security-alerts/${id}/acknowledge`)
+export const listEmergencyAccess = (p) => client.get('/admin/emergency-access', { params: p })
+export const reviewEmergencyAccess = (id, note, endNow) => client.put(`/admin/emergency-access/${id}/review`, { note }, { params: { end_now: !!endNow } })

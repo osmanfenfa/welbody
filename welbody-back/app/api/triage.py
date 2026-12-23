@@ -1,6 +1,6 @@
 import json
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.core.dependencies import get_db, get_hospital_id, require_permission
@@ -17,6 +17,7 @@ from app.schemas.triage import (
     TriageDataResponse,
     PatientDemography,
 )
+from app.services import access_service, idempotency
 from app.utils.id_generator import generate_patient_id, generate_triage_id
 from app.utils.pdf_generator import generate_patient_id_card_pdf
 
@@ -126,7 +127,13 @@ def register_patient(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("patient.create")),
     hospital_id: str = Depends(get_hospital_id),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
 ):
+    """Register a patient with their first triage. Send an Idempotency-Key when the request
+    may be retried (offline sync): a repeat returns the first reply instead of a duplicate."""
+    replayed = idempotency.replay(db, current_user, idempotency_key, "/triage/patients/register")
+    if replayed:
+        return replayed
     patient = Patient(
         patient_id=generate_patient_id(db),
         first_name=payload.first_name,
@@ -160,18 +167,22 @@ def register_patient(
 
     response = _patient_to_response(patient, triage_record).model_dump()
     response["id_card_url"] = f"/triage/patients/{patient.patient_id}/id-card"
+    idempotency.save(db, current_user, idempotency_key, "/triage/patients/register", 201,
+                     PatientRegistrationResponse.model_validate(response).model_dump(mode="json"))
     return response
 
 @router.get("/patients", response_model=PatientListResponse)
 def list_patients(
     q: Optional[str] = None,
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("patient.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     query = db.query(Patient).filter(Patient.hospital_id == hospital_id)
+    if access_service.restricted(current_user):  # doctors: same care-team rule as /doctor/patients
+        query = query.filter(access_service.accessible_condition(current_user["user_id"]))
     if q:
         pattern = f"%{q.strip()}%"
         query = query.filter(
@@ -183,7 +194,7 @@ def list_patients(
             )
         )
     total = query.count()
-    records = query.order_by(Patient.updated_at.desc()).offset(skip).limit(limit).all()
+    records = query.order_by(Patient.updated_at.desc()).offset(max(skip, 0)).limit(max(1, min(limit, 200))).all()
     patients = [_patient_to_response(record, _latest_triage(db, record.patient_id)) for record in records]
     return {"total": total, "patients": patients}
 
@@ -197,6 +208,7 @@ def get_patient(
     patient = db.query(Patient).filter(Patient.patient_id == patient_id, Patient.hospital_id == hospital_id).first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    access_service.require_access(db, current_user, patient)
     return _patient_to_response(patient, _latest_triage(db, patient_id))
 
 @router.put("/patients/{patient_id}", response_model=PatientRecordResponse)

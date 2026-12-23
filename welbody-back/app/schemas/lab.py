@@ -1,7 +1,7 @@
 """
 Laboratory schemas for Pydantic validation
 """
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import List, Optional
 from datetime import datetime
 from enum import Enum
@@ -93,6 +93,15 @@ class LabResultCreateRequest(BaseModel):
     technician_name: Optional[str] = Field(None, description="Technician's name")
     lab_name: Optional[str] = Field(None, description="Laboratory name")
 
+    @field_validator("*", mode="before")
+    @classmethod
+    def _blank_is_empty(cls, v):
+        # The result form sends "" for fields left empty.
+        if isinstance(v, str):
+            v = v.strip()
+            return v or None
+        return v
+
 class LabResultResponse(BaseModel):
     id: int
     result_id: str
@@ -117,3 +126,8 @@ class LabResultResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class LabQueueItem(LabRequestResponse):
+    """A request in the lab queue; completed ones carry their result."""
+    result: Optional[LabResultResponse] = None

@@ -1,10 +1,11 @@
 import json
 from datetime import datetime
 from typing import List, Literal, Optional
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
+from app.core.config import settings
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.db.tenant import system_access
 from app.models.assignment import Assignment
@@ -19,7 +20,7 @@ from app.models.user import User
 from app.schemas.consultation import ConsultationCreateRequest, ConsultationResponse
 from app.schemas.lab import LabRequestBatchCreateRequest, LabRequestCreateRequest, LabRequestResponse, LabResultResponse
 from app.schemas.prescription import PrescriptionCreateRequest, PrescriptionResponse
-from app.services import assignment_service
+from app.services import access_service, assignment_service, monitor_service
 from app.services.audit_service import AuditService
 from app.utils.pdf_generator import generate_patient_report_pdf
 
@@ -123,16 +124,38 @@ def _get_patient_or_404(db: Session, patient_id: str, hospital_id: str) -> Patie
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
     return patient
 
+
+def _open_patient(db: Session, patient_id: str, hospital_id: str, current_user: dict) -> Patient:
+    """The patient, if this doctor may open the record (app/services/access_service.py)."""
+    patient = _get_patient_or_404(db, patient_id, hospital_id)
+    access_service.require_access(db, current_user, patient)
+    return patient
+
+
+class EmergencyAccessRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
 @router.get("/patients")
 def list_registered_patients(
     q: Optional[str] = None,
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("patient.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
     query = db.query(Patient).filter(Patient.hospital_id == hospital_id)
+    limit = max(1, min(limit, 200))
+    restricted = access_service.restricted(current_user)
+    # Without a search a doctor sees their own patients and the waiting queue. A search
+    # also finds other patients, listed by name only, so emergency access can be requested.
+    if restricted and not q:
+        query = query.filter(access_service.accessible_condition(current_user["user_id"]))
     if q:
         pattern = f"%{q.strip()}%"
         query = query.filter(
@@ -145,8 +168,20 @@ def list_registered_patients(
         )
     total = query.count()
     patients = query.order_by(Patient.updated_at.desc()).offset(skip).limit(limit).all()
+    open_ids = set()
+    if restricted and patients:
+        open_ids = {pid for (pid,) in db.query(Patient.patient_id).filter(
+            Patient.patient_id.in_([p.patient_id for p in patients]),
+            access_service.accessible_condition(current_user["user_id"]),
+        )}
     rows = []
     for patient in patients:
+        if restricted and patient.patient_id not in open_ids:
+            rows.append({
+                "patient_id": patient.patient_id, "first_name": patient.first_name, "last_name": patient.last_name,
+                "gender": patient.gender, "access": "restricted", "updated_at": patient.updated_at,
+            })
+            continue
         rows.append(
             {
                 "patient_id": patient.patient_id,
@@ -158,10 +193,30 @@ def list_registered_patients(
                 "address": patient.address,
                 "notes": patient.notes,
                 "latest_triage": _parse_triage(_latest_triage(db, patient.patient_id)),
+                "access": "open",
                 "updated_at": patient.updated_at,
             }
         )
     return {"total": total, "patients": rows}
+
+
+@router.post("/patients/{patient_id}/emergency-access", status_code=status.HTTP_201_CREATED)
+def request_emergency_access(
+    patient_id: str,
+    payload: EmergencyAccessRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("patient.read")),
+    hospital_id: str = Depends(get_hospital_id),
+):
+    """Break-glass: open a record outside your care team for BREAK_GLASS_HOURS, stating why.
+    Audited, and the admin is alerted and reviews it."""
+    patient = _get_patient_or_404(db, patient_id, hospital_id)
+    grant = access_service.grant_emergency_access(db, current_user, patient, payload.reason)
+    AuditService.log_for_user(db, current_user, "BREAK_GLASS", f"/doctor/patients/{patient_id}/emergency-access",
+                              "POST", f"Emergency access until {grant.expires_at:%Y-%m-%d %H:%M} UTC. Reason: {payload.reason}",
+                              patient_id=patient_id)
+    monitor_service.break_glass(hospital_id, current_user["username"], patient_id, payload.reason)
+    return {"patient_id": patient_id, "expires_at": grant.expires_at, "hours": settings.BREAK_GLASS_HOURS}
 
 @router.get("/patients/{patient_id}")
 def get_patient_record(
@@ -171,7 +226,11 @@ def get_patient_record(
     hospital_id: str = Depends(get_hospital_id),
 ):
     patient = _get_patient_or_404(db, patient_id, hospital_id)
+    access = access_service.require_access(db, current_user, patient)
+    grant = access_service.active_grant(db, current_user["user_id"], patient_id) if access == "emergency" else None
     return {
+        "access": access,
+        "emergency_access_until": grant.expires_at if grant else None,
         "patient_id": patient.patient_id,
         "first_name": patient.first_name,
         "last_name": patient.last_name,
@@ -193,8 +252,10 @@ def create_consultation(
     current_user: dict = Depends(require_permission("consultation.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id, hospital_id)
+    patient = _open_patient(db, patient_id, hospital_id, current_user)
     doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
+    if patient.primary_doctor_id is None and doctor_id:
+        patient.primary_doctor_id = doctor_id  # taken from the waiting queue
     consultation = Consultation(
         patient_id=patient_id,
         hospital_id=hospital_id,
@@ -226,7 +287,7 @@ def list_consultations(
     current_user: dict = Depends(require_permission("consultation.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id, hospital_id)
+    _open_patient(db, patient_id, hospital_id, current_user)
     return (
         db.query(Consultation)
         .filter(Consultation.patient_id == patient_id, Consultation.hospital_id == hospital_id)
@@ -242,7 +303,7 @@ def request_lab_test(
     current_user: dict = Depends(require_permission("lab.request.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id, hospital_id)
+    _open_patient(db, patient_id, hospital_id, current_user)
     doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
     test_type, test_code = payload.test_type, payload.test_code
     if payload.test_type_id is not None:
@@ -293,7 +354,7 @@ def request_lab_tests(
     hospital_id: str = Depends(get_hospital_id),
 ):
     """Order several tests at once (checkboxes in the doctor's form). All or nothing."""
-    _get_patient_or_404(db, patient_id, hospital_id)
+    _open_patient(db, patient_id, hospital_id, current_user)
     doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
     tests = [(t.name, t.code) for t in _catalog_tests(db, hospital_id, payload.test_type_ids)]
     tests += [(name, None) for name in payload.other_tests]
@@ -329,7 +390,7 @@ def list_patient_lab_requests(
     current_user: dict = Depends(require_permission("lab.request.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id, hospital_id)
+    _open_patient(db, patient_id, hospital_id, current_user)
     return (
         db.query(LabRequest)
         .filter(LabRequest.patient_id == patient_id, LabRequest.hospital_id == hospital_id)
@@ -344,7 +405,7 @@ def list_lab_results(
     current_user: dict = Depends(require_permission("lab.result.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id, hospital_id)
+    _open_patient(db, patient_id, hospital_id, current_user)
     return (
         db.query(LabResult)
         .filter(LabResult.patient_id == patient_id, LabResult.hospital_id == hospital_id)
@@ -360,6 +421,7 @@ def assign_staff_to_patient(
     current_user: dict = Depends(require_permission("assignment.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
+    _open_patient(db, patient_id, hospital_id, current_user)
     assignment = assignment_service.create_assignment(
         db, hospital_id, current_user, patient_id, payload.staff_id,
         expected_role=payload.staff_role, specialty=payload.specialty,
@@ -375,7 +437,7 @@ def list_assignments(
     current_user: dict = Depends(require_permission("assignment.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id, hospital_id)
+    _open_patient(db, patient_id, hospital_id, current_user)
     return (
         db.query(Assignment)
         .filter(Assignment.patient_id == patient_id, Assignment.hospital_id == hospital_id)
@@ -391,7 +453,7 @@ def create_prescription(
     current_user: dict = Depends(require_permission("prescription.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id, hospital_id)
+    _open_patient(db, patient_id, hospital_id, current_user)
     doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
     prescription = Prescription(
         prescription_id=_generate_id(db, Prescription.prescription_id, "PRX"),
@@ -433,7 +495,7 @@ def list_prescriptions(
     current_user: dict = Depends(require_permission("prescription.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _get_patient_or_404(db, patient_id, hospital_id)
+    _open_patient(db, patient_id, hospital_id, current_user)
     return (
         db.query(Prescription)
         .filter(Prescription.patient_id == patient_id, Prescription.hospital_id == hospital_id)
@@ -449,7 +511,7 @@ def patient_report(
     hospital_id: str = Depends(get_hospital_id),
 ):
     """A printable medical report (PDF) of the patient's record, generated by the doctor."""
-    patient = _get_patient_or_404(db, patient_id, hospital_id)
+    patient = _open_patient(db, patient_id, hospital_id, current_user)
     doctor_name, _, _ = _doctor_profile(db, current_user)
     hospital = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
 

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle, ChevronRight, ChevronLeft, Printer } from 'lucide-react'
-import { registerPatient, getPatientCard } from '../../api/patients'
+import { CheckCircle, ChevronRight, ChevronLeft, Printer, CloudOff } from 'lucide-react'
+import { getPatientCard } from '../../api/patients'
+import { sendOrQueue } from '../../utils/offline'
+import { useT } from '../../i18n/I18nProvider'
 import { blobErrorMessage, errorMessage, openBlob } from '../../utils/files'
 import { Field, FormError, FormGrid, Segmented } from '../../components/form'
 
@@ -29,6 +31,8 @@ export default function PatientRegister() {
   const [error, setError] = useState('')
   const [patient, setPatient] = useState(EMPTY_PATIENT)
   const [triage, setTriage] = useState(EMPTY_TRIAGE)
+  const [queued, setQueued] = useState(false)
+  const { t } = useT()
 
   const setP = k => e => setPatient(p => ({ ...p, [k]: e.target.value }))
   const setT = k => e => setTriage(t => ({ ...t, [k]: e.target.value }))
@@ -44,7 +48,8 @@ export default function PatientRegister() {
     e.preventDefault()
     setLoading(true); setError('')
     try {
-      const res = await registerPatient({
+      // Offline: kept on this device and sent when the connection returns (utils/offline.js).
+      const res = await sendOrQueue({ url: '/triage/patients/register', label: `${patient.first_name} ${patient.last_name}`.trim(), data: {
         first_name: patient.first_name,
         last_name: patient.last_name,
         date_of_birth: patient.date_of_birth || null,
@@ -58,14 +63,25 @@ export default function PatientRegister() {
         vital_signs: triage.vital_signs,
         complaints: triage.chief_complaint,
         triage_notes: triage.assessment_notes,
-      })
-      setDone(res.data)
+      } })
+      if (res.queued) setQueued(true)
+      else setDone(res.data)
     } catch (err) {
       setError(errorMessage(err, 'Registration failed.'))
     } finally { setLoading(false) }
   }
 
-  const reset = () => { setDone(null); setStep(0); setPatient(EMPTY_PATIENT); setTriage(EMPTY_TRIAGE) }
+  const reset = () => { setDone(null); setQueued(false); setStep(0); setPatient(EMPTY_PATIENT); setTriage(EMPTY_TRIAGE) }
+
+  if (queued) {
+    return (
+      <div className="max-w-sm mx-auto text-center py-12" role="status">
+        <CloudOff className="h-12 w-12 text-amber-500 mx-auto mb-3" aria-hidden="true" />
+        <p className="text-sm text-slate-700 mb-6">{t('offline.queuedRegistration')}</p>
+        <button onClick={reset} className="btn-primary">Register another</button>
+      </div>
+    )
+  }
 
   if (done) {
     const id = done.patient?.patient_id || done.patient_id

@@ -5,8 +5,8 @@ Prescription model for medication prescriptions
 from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Enum as SQLEnum
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from datetime import datetime
 import enum
+from app.core.crypto import EncryptedText
 from app.db.base import Base
 
 class PrescriptionStatus(str, enum.Enum):
@@ -67,7 +67,7 @@ class Prescription(Base):
     refills_allowed = Column(Integer, default=0)
     instructions = Column(Text, nullable=True)
     special_instructions = Column(Text, nullable=True)
-    clinical_indication = Column(Text, nullable=True)
+    clinical_indication = Column(EncryptedText, nullable=True)
     contraindications = Column(Text, nullable=True)
     side_effects = Column(Text, nullable=True)
     precautions = Column(Text, nullable=True)

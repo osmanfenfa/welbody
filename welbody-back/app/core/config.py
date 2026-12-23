@@ -67,9 +67,52 @@ class Settings:
         self.DEVICE_COOKIE_NAME: str = "wb_device"
         self.TRUSTED_DEVICE_DAYS: int = int(os.getenv("TRUSTED_DEVICE_DAYS", "90"))
 
-        # Brute-force protection
+        # Brute-force protection: per account (lockout) and per IP address (rate limit).
         self.MAX_FAILED_LOGINS: int = int(os.getenv("MAX_FAILED_LOGINS", "5"))
         self.LOCKOUT_MINUTES: int = int(os.getenv("LOCKOUT_MINUTES", "15"))
+        self.LOGIN_ATTEMPTS_PER_IP: int = int(os.getenv("LOGIN_ATTEMPTS_PER_IP", "20"))
+        self.LOGIN_WINDOW_MINUTES: int = int(os.getenv("LOGIN_WINDOW_MINUTES", "15"))
+        self.SIGNUPS_PER_IP_PER_HOUR: int = int(os.getenv("SIGNUPS_PER_IP_PER_HOUR", "5"))
+        # Behind a reverse proxy, run uvicorn with --proxy-headers --forwarded-allow-ips=<proxy ip>
+        # so request.client.host is the real client address.
+
+        # Two-step sign-in (authenticator app) for ADMIN accounts.
+        self.ADMIN_MFA_REQUIRED: bool = _bool("ADMIN_MFA_REQUIRED", True)
+        self.MFA_ISSUER: str = os.getenv("MFA_ISSUER", "Welbody")
+
+        # Sign out after this long without activity. The browser signs out after
+        # IDLE_TIMEOUT_MINUTES; the server refuses to renew a session left idle longer
+        # than that plus one access-token lifetime.
+        self.IDLE_TIMEOUT_MINUTES: int = int(os.getenv("IDLE_TIMEOUT_MINUTES", "15"))
+
+        # Field-level encryption for the most sensitive clinical text.
+        # Comma-separated Fernet keys: the first encrypts, all of them decrypt (key rotation).
+        # Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+        keys = [k.strip() for k in os.getenv("FIELD_ENCRYPTION_KEYS", "").split(",") if k.strip()]
+        if not keys and self.ENVIRONMENT != "test":
+            raise ConfigError(
+                "FIELD_ENCRYPTION_KEYS is not set. Generate one with: "
+                "python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\" "
+                "and keep a copy somewhere safe: encrypted records cannot be read without it."
+            )
+        self.FIELD_ENCRYPTION_KEYS: list[str] = keys
+
+        # Doctors open the records of their own patients (care team). Anyone else's record
+        # needs emergency ("break-glass") access with a reason, which alerts the admin.
+        # Set to "hospital" to let every doctor open every patient of the hospital.
+        self.DOCTOR_ACCESS_SCOPE: str = os.getenv("DOCTOR_ACCESS_SCOPE", "care_team").lower()
+        if self.DOCTOR_ACCESS_SCOPE not in {"care_team", "hospital"}:
+            raise ConfigError("DOCTOR_ACCESS_SCOPE must be care_team or hospital")
+        self.BREAK_GLASS_HOURS: int = int(os.getenv("BREAK_GLASS_HOURS", "4"))
+
+        # Monitoring: alert when these are exceeded (counted per window).
+        self.ALERT_FAILED_LOGINS: int = int(os.getenv("ALERT_FAILED_LOGINS", "20"))  # per hospital or IP / 15 min
+        self.ALERT_SERVER_ERRORS: int = int(os.getenv("ALERT_SERVER_ERRORS", "10"))  # per 5 min
+        self.ALERT_EXPORTS_PER_HOUR: int = int(os.getenv("ALERT_EXPORTS_PER_HOUR", "10"))  # per user
+        # Optional: alerts and audit events are also POSTed here as JSON (e.g. a Slack/Teams
+        # webhook or a log collector), so a copy lives outside this database.
+        self.ALERT_WEBHOOK_URL: str = os.getenv("ALERT_WEBHOOK_URL", "").strip()
+        self.AUDIT_WEBHOOK_URL: str = os.getenv("AUDIT_WEBHOOK_URL", "").strip()
 
         self.ALLOWED_ORIGINS: list[str] = [
             o.strip() for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",") if o.strip()

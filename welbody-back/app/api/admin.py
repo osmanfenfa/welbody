@@ -1,10 +1,11 @@
 from typing import Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
+from app.core import password_policy, rate_limit
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.core.security import ROLE_PERMISSIONS, STAFF_ROLES, SYSTEM_ROLES, normalize_role
 from app.models.hospital import Hospital
@@ -25,7 +26,7 @@ from app.schemas.admin import (
 from app.db.tenant import system_access
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService, utcnow
-from app.services import photo_service
+from app.services import login_flow, photo_service
 from app.utils.auth_utils import hash_password
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -49,9 +50,12 @@ def _user_in_hospital_or_404(db: Session, user_id: str, hospital_id: str) -> Use
     return user
 
 
-@router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(rate_limit.signup)])
 def admin_signup(payload: AdminSignupRequest, request: Request, response: Response, db: Session = Depends(get_db)):
-    """Register a new hospital and its first admin account. Each hospital's data is isolated."""
+    """Register a new hospital and its first admin account. Each hospital's data is isolated.
+    With ADMIN_MFA_REQUIRED the account is created, then the answer is 428 mfa_setup_required."""
+    password_policy.check(payload.password, [payload.username, payload.hospital_name, payload.email])
     # Creates a new tenant: the global username check and the inserts run before any hospital context exists.
     with system_access(db):
         if db.query(User).filter(User.username == payload.username).first():
@@ -81,20 +85,14 @@ def admin_signup(payload: AdminSignupRequest, request: Request, response: Respon
             ip_address=request.client.host if request.client else None,
             details=f"Hospital {hospital_id} ({payload.hospital_name}) registered",
         )
-        return AuthService.start_session(db, new_admin, response)
+        return login_flow.finish(db, request, response, new_admin, "LOGIN", "/admin/signup")
 
 
-@router.post("/login", response_model=AuthResponse)
+@router.post("/login", response_model=AuthResponse, dependencies=[Depends(rate_limit.sign_in)])
 def admin_login(payload: AdminLoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     with system_access(db):
-        admin = AuthService.authenticate(db, payload.username, payload.password, required_role="ADMIN")
-        AuditService.log_event(
-            db=db, event_type="ADMIN_LOGIN", hospital_id=admin.hospital_id,
-            user_id=admin.user_id, username=admin.username,
-            endpoint="/admin/login", method="POST",
-            ip_address=request.client.host if request.client else None,
-        )
-        return AuthService.start_session(db, admin, response)
+        admin = login_flow.check_password(db, request, payload.username, payload.password, required_role="ADMIN")
+        return login_flow.finish(db, request, response, admin, "ADMIN_LOGIN", "/admin/login")
 
 
 @router.get("/roles/permissions", response_model=RolePermissionsResponse)
@@ -104,8 +102,8 @@ def get_role_permissions(current_user: dict = Depends(require_permission("admin.
 
 @router.get("/users", response_model=AdminUserListResponse)
 def list_users(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     role: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("admin.user.read")),
@@ -133,6 +131,7 @@ def create_staff_user(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
 
     role = _validate_staff_role(payload.role)
+    password_policy.check(payload.password, [payload.username, payload.full_name])
     new_user = User(
         user_id=f"USR-{uuid4().hex[:8].upper()}",
         username=payload.username,
@@ -191,6 +190,7 @@ def update_user(
         end_sessions |= user.is_active and not payload.is_active
         user.is_active = payload.is_active
     if payload.password is not None:
+        password_policy.check(payload.password, [user.username, user.full_name])
         user.hashed_password = hash_password(payload.password)
         user.failed_login_attempts = 0
         user.locked_until = None
@@ -320,15 +320,18 @@ def delete_staff_photo(
 
 @router.get("/audit-logs", response_model=AuditLogListResponse)
 def list_audit_logs(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     event_type: Optional[str] = None,
     user_id: Optional[str] = None,
+    patient_id: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("admin.audit.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
+    """Audit trail, newest first. With patient_id: everyone who viewed or changed that record."""
     total, logs = AuditService.list_logs(
-        db=db, hospital_id=hospital_id, skip=skip, limit=min(limit, 500), event_type=event_type, user_id=user_id,
+        db=db, hospital_id=hospital_id, skip=max(skip, 0), limit=max(1, min(limit, 500)),
+        event_type=event_type, user_id=user_id, patient_id=patient_id.strip() if patient_id else None,
     )
     return {"logs": logs, "total": total}

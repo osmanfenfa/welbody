@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
@@ -18,7 +18,7 @@ from app.schemas.pharmacy import (
     StockUpdateRequest,
 )
 from app.services.audit_service import AuditService
-from app.services import drug_import_service
+from app.services import drug_import_service, idempotency
 from app.services.pharmacy_service import PharmacyService, StockError
 from app.utils.pdf_generator import generate_medication_list_pdf
 
@@ -38,8 +38,8 @@ def _stock_error(exc: StockError) -> HTTPException:
 
 @router.get("/drugs", response_model=List[DrugResponse])
 def list_drugs(
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("inventory.drug.read")),
     hid: str = Depends(get_hospital_id),
@@ -179,7 +179,7 @@ def formulary(
 def prescription_queue(
     status_filter: Literal["pending", "dispensed", "all"] = Query("pending", alias="status"),
     q: Optional[str] = None,
-    skip: int = 0,
+    skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("prescription.queue.read")),
@@ -311,7 +311,12 @@ def dispense_prescription(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("prescription.dispense")),
     hid: str = Depends(get_hospital_id),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
 ):
+    endpoint = f"/pharmacy/prescriptions/{prescription_id}/dispense"
+    replayed = idempotency.replay(db, current_user, idempotency_key, endpoint)
+    if replayed:
+        return replayed
     try:
         result = PharmacyService.dispense_prescription(db, hid, prescription_id)
     except LookupError:
@@ -320,4 +325,5 @@ def dispense_prescription(
         raise _stock_error(exc) from None
     AuditService.log_for_user(db, current_user, "PRESCRIPTION_DISPENSED", f"/pharmacy/prescriptions/{prescription_id}/dispense",
                               "POST", f"Dispensed {result['quantity']} of drug {result['drug_id']} for {prescription_id}")
+    idempotency.save(db, current_user, idempotency_key, endpoint, 200, result)
     return result

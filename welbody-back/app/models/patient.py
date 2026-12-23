@@ -1,6 +1,7 @@
 from sqlalchemy import Column, String, Integer, DateTime, Text, ForeignKey
 from sqlalchemy.orm import relationship
 from datetime import datetime
+from app.core.crypto import EncryptedText
 from app.db.base import Base
 
 # Ordered workflow stages
@@ -26,8 +27,8 @@ class Patient(Base):
     gender = Column(String(20), nullable=True)
     phone = Column(String(50), nullable=True)
     address = Column(Text, nullable=True)
-    allergies = Column(Text, nullable=True)
-    notes = Column(Text, nullable=True)
+    allergies = Column(EncryptedText, nullable=True)
+    notes = Column(EncryptedText, nullable=True)
     # workflow stage drives which roles see / act on this patient
     workflow_status = Column(String(50), default="registered", nullable=False, index=True)
     # primary doctor responsible for this patient

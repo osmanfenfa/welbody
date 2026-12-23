@@ -45,6 +45,8 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "admin.data.export",
         "admin.feedback.manage",
         "admin.badge.manage",
+        "admin.security.manage",
+        "fhir.export",
         "appointment.manage",
         "patient.lookup",
         "assignment.create",
@@ -60,6 +62,7 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
     ],
     "DOCTOR": [
         "patient.read",
+        "fhir.export",
         "patient.lookup",
         "report.generate",
         "formulary.read",

@@ -114,9 +114,12 @@ def test_legacy_header_impersonation_route_is_gone(client):
 def test_every_non_public_route_requires_a_token(app, client):
     """Guard against new endpoints being added without authentication."""
     public = {"/", "/health", "/auth/login", "/auth/badge-login", "/auth/refresh", "/auth/logout", "/admin/login", "/admin/signup",
-              "/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
+              "/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect",
+              # The second sign-in step: protected by the short-lived mfa_token in the body instead.
+              "/auth/mfa/setup", "/auth/mfa/enable", "/auth/mfa/verify"}
+    from tests.conftest import all_routes
     unprotected = []
-    for route in app.routes:
+    for route in all_routes(app):
         path = getattr(route, "path", None)
         if not path or path in public:
             continue

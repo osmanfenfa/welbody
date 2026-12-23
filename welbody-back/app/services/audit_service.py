@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import get_logger
 from app.models.audit import AuditLog
+from app.services import offsite
 
 logger = get_logger(__name__)
 
@@ -21,7 +22,15 @@ class AuditService:
         details: Optional[str] = None,
         status_code: Optional[int] = None,
         ip_address: Optional[str] = None,
+        patient_id: Optional[str] = None,
     ) -> Optional[AuditLog]:
+        """Append an audit entry. The table is append-only in PostgreSQL (migration 0006),
+        and a copy of each entry is sent off-site (app/services/offsite.py)."""
+        offsite.audit({
+            "event_type": event_type, "hospital_id": hospital_id, "user_id": user_id, "username": username,
+            "endpoint": endpoint, "method": method, "status_code": status_code, "ip_address": ip_address,
+            "patient_id": patient_id, "details": details,
+        })
         try:
             log = AuditLog(
                 event_type=event_type,
@@ -33,6 +42,7 @@ class AuditService:
                 details=details,
                 status_code=status_code,
                 ip_address=ip_address,
+                patient_id=patient_id,
             )
             db.add(log)
             db.commit()
@@ -44,8 +54,10 @@ class AuditService:
             return None
 
     @staticmethod
-    def log_for_user(db: Session, current_user: dict, event_type: str, endpoint: str, method: str, details: str) -> None:
+    def log_for_user(db: Session, current_user: dict, event_type: str, endpoint: str, method: str, details: str,
+                     patient_id: Optional[str] = None) -> None:
         AuditService.log_event(
+            patient_id=patient_id,
             db=db,
             event_type=event_type,
             hospital_id=current_user.get("hospital_id"),
@@ -64,8 +76,11 @@ class AuditService:
         limit: int = 100,
         event_type: Optional[str] = None,
         user_id: Optional[str] = None,
+        patient_id: Optional[str] = None,
     ) -> Tuple[int, List[AuditLog]]:
         query = db.query(AuditLog).filter(AuditLog.hospital_id == hospital_id)
+        if patient_id:
+            query = query.filter(AuditLog.patient_id == patient_id)
         if event_type:
             query = query.filter(AuditLog.event_type == event_type)
         if user_id:

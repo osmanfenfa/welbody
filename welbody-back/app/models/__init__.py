@@ -5,14 +5,17 @@ from app.models.patient import Patient
 from app.models.assignment import Assignment
 from app.models.appointment import Appointment
 from app.models.audit import AuditLog
+from app.models.break_glass import BreakGlassAccess
 from app.models.care_activity import CareActivity
 from app.models.consultation import Consultation
 from app.models.drug import Drug
 from app.models.feedback import Feedback
+from app.models.idempotency import IdempotencyRecord
 from app.models.lab import LabRequest, LabResult
 from app.models.lab_test_type import LabTestType
 from app.models.prescription import Prescription
 from app.models.refresh_token import RefreshToken
+from app.models.security_alert import SecurityAlert
 from app.models.staff_badge import StaffBadge
 from app.models.staff_photo import StaffPhoto
 from app.models.supply import Supply
@@ -23,11 +26,13 @@ __all__ = [
     "Appointment",
     "Assignment",
     "AuditLog",
+    "BreakGlassAccess",
     "CareActivity",
     "Consultation",
     "Department",
     "Drug",
     "Feedback",
+    "IdempotencyRecord",
     "Hospital",
     "LabRequest",
     "LabResult",
@@ -35,6 +40,7 @@ __all__ = [
     "Patient",
     "Prescription",
     "RefreshToken",
+    "SecurityAlert",
     "StaffBadge",
     "StaffPhoto",
     "Supply",

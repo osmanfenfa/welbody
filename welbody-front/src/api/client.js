@@ -36,7 +36,7 @@ export function refreshSession() {
   return refreshing
 }
 
-const NO_RETRY = ['/auth/login', '/auth/badge-login', '/auth/refresh', '/auth/logout', '/admin/login', '/admin/signup']
+const NO_RETRY = ['/auth/login', '/auth/badge-login', '/auth/refresh', '/auth/logout', '/admin/login', '/admin/signup', '/auth/mfa/']
 
 client.interceptors.response.use(
   (res) => res,

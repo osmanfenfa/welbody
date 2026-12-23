@@ -4,8 +4,8 @@ Laboratory models for test requests and results
 from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Enum as SQLEnum, Float
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from datetime import datetime
 import enum
+from app.core.crypto import EncryptedText
 from app.db.base import Base
 
 class TestStatus(str, enum.Enum):
@@ -38,8 +38,8 @@ class LabRequest(Base):
     test_code = Column(String(50), nullable=True)
     priority = Column(SQLEnum(TestPriority), default=TestPriority.ROUTINE)
     status = Column(SQLEnum(TestStatus), default=TestStatus.REQUESTED)
-    clinical_indication = Column(Text, nullable=True)
-    relevant_patient_history = Column(Text, nullable=True)
+    clinical_indication = Column(EncryptedText, nullable=True)
+    relevant_patient_history = Column(EncryptedText, nullable=True)
     requested_date = Column(DateTime, server_default=func.now(), nullable=False)
     expected_completion_date = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
@@ -66,14 +66,14 @@ class LabResult(Base):
     lab_name = Column(String(100), nullable=True)
     test_type = Column(String(100), nullable=False)
     result_status = Column(SQLEnum(TestStatus), default=TestStatus.COMPLETED)
-    result_data = Column(Text, nullable=True) 
+    result_data = Column(EncryptedText, nullable=True) 
     result_numeric = Column(Float, nullable=True)  # Single numeric result if applicable
     result_unit = Column(String(50), nullable=True)  
     reference_range = Column(String(100), nullable=True)
     normal_range = Column(String(100), nullable=True)
-    interpretation = Column(Text, nullable=True)
+    interpretation = Column(EncryptedText, nullable=True)
     abnormal_flag = Column(String(20), nullable=True)  # Normal, Abnormal, Critical
-    comments = Column(Text, nullable=True)
+    comments = Column(EncryptedText, nullable=True)
     result_date = Column(DateTime, server_default=func.now(), nullable=False)
     completed_date = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)

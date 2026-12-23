@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { listAudit } from '../../api/admin'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
@@ -10,12 +10,15 @@ export default function AuditLogs() {
   const [page, setPage] = useState(0)
   const limit = 50
 
-  const load = useCallback(() => {
-    setLoading(true)
-    listAudit({ skip: page * limit, limit }).then(r => { setLogs(r.data.logs); setTotal(r.data.total) }).finally(() => setLoading(false))
+  useEffect(() => {
+    let live = true
+    listAudit({ skip: page * limit, limit })
+      .then(r => { if (live) { setLogs(r.data.logs); setTotal(r.data.total) } })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
   }, [page])
 
-  useEffect(() => { load() }, [load])
+  const goTo = (p) => { setLoading(true); setPage(p) }
 
   const methodColor = { GET: 'text-blue-600', POST: 'text-green-600', PUT: 'text-yellow-600', DELETE: 'text-red-600', PATCH: 'text-orange-600' }
 
@@ -56,9 +59,9 @@ export default function AuditLogs() {
       )}
       {total > limit && (
         <div className="flex justify-center gap-2 mt-4">
-          <button disabled={page === 0} onClick={() => setPage(p => p - 1)} className="btn-secondary">Previous</button>
+          <button disabled={page === 0} onClick={() => goTo(page - 1)} className="btn-secondary">Previous</button>
           <span className="btn text-slate-500">Page {page + 1} of {Math.ceil(total / limit)}</span>
-          <button disabled={(page + 1) * limit >= total} onClick={() => setPage(p => p + 1)} className="btn-secondary">Next</button>
+          <button disabled={(page + 1) * limit >= total} onClick={() => goTo(page + 1)} className="btn-secondary">Next</button>
         </div>
       )}
     </div>

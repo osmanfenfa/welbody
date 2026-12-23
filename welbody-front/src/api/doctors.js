@@ -13,3 +13,7 @@ export const listPrescriptions      = (pid) => client.get(`/doctor/patients/${pi
 export const createAssignment       = (pid, d) => client.post(`/doctor/patients/${pid}/assignments`, d)
 export const listAssignments        = (pid) => client.get(`/doctor/patients/${pid}/assignments`)
 export const getPatientReport       = (pid) => client.get(`/doctor/patients/${pid}/report`, { responseType: 'blob' })
+// Break-glass: open a record outside your care team, with a reason (audited, admin alerted).
+export const requestEmergencyAccess = (pid, reason) => client.post(`/doctor/patients/${pid}/emergency-access`, { reason })
+// HL7 FHIR R4 Bundle of the whole record, for another hospital or a national system.
+export const exportFhir = (pid) => client.get(`/fhir/Patient/${pid}/$everything`, { responseType: 'blob' })

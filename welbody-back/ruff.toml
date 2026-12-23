@@ -1,0 +1,8 @@
+# Lint for real mistakes (undefined names, unused imports and variables, syntax
+# errors, mutable defaults, eval/shell/unsafe YAML), not formatting.
+# Run: ruff check .
+target-version = "py312"
+extend-exclude = ["venv", ".venv"]
+
+[lint]
+select = ["F", "E9", "B006", "S307", "S506", "S602"]

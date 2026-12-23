@@ -128,6 +128,9 @@ export default function Appointments() {
         )}
       </div>
 
+      {!loading && total > appointments.length && (
+        <p className="mb-2 text-xs text-slate-500">Showing the latest {appointments.length} of {total}. Use the filters to narrow the list.</p>
+      )}
       {loading ? <PageLoader /> : appointments.length === 0 ? (
         <div className="card"><EmptyState title="No appointments" description={filter !== 'all' ? `No ${filter} appointments` : 'No appointments booked yet'} /></div>
       ) : (

@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_db, get_hospital_id, require_permission
@@ -26,8 +26,8 @@ def _stock_error(exc: StockError) -> HTTPException:
 
 @router.get("/drugs", response_model=List[DrugResponse])
 def list_drugs(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("inventory.drug.read")),
     hid: str = Depends(get_hospital_id),
@@ -111,8 +111,8 @@ def update_drug_stock(
 
 @router.get("/supplies", response_model=List[SupplyResponse])
 def list_supplies(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("inventory.supply.read")),
     hid: str = Depends(get_hospital_id),

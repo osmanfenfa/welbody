@@ -192,14 +192,14 @@ const dashboardByRole = {
 
 export default function Dashboard() {
   const { user } = useAuth()
-  const RoleDashboard = dashboardByRole[user?.role] || (() => <p className="text-slate-500">Welcome, {user?.username}</p>)
+  const RoleDashboard = dashboardByRole[user?.role]
   return (
     <div>
       <div className="mb-6">
         <h2 className="text-xl font-bold text-slate-900">Good {getGreeting()}, {user?.username}</h2>
         <p className="text-sm text-slate-500 mt-0.5">{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
       </div>
-      <RoleDashboard />
+      {RoleDashboard ? <RoleDashboard /> : <p className="text-slate-500">Welcome, {user?.username}</p>}
     </div>
   )
 }

@@ -4,7 +4,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 class AdminSignupRequest(BaseModel):
     username: str = Field(min_length=3, max_length=100)
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=1, max_length=128)
     email: Optional[EmailStr] = None
     full_name: Optional[str] = None
     hospital_name: str = Field(min_length=2, max_length=200, description="Name of the hospital / clinic")
@@ -23,6 +23,10 @@ class AuthResponse(BaseModel):
     role: str
     hospital_id: Optional[str] = None
     permissions: List[str]
+    idle_timeout_minutes: int = 15
+    mfa_enabled: bool = False
+    # Only right after two-step sign-in is turned on: shown once, never again.
+    recovery_codes: Optional[List[str]] = None
 
 class _StaffContact(BaseModel):
     """Contact details; phone and address are printed on the staff ID card."""
@@ -44,7 +48,7 @@ class _StaffContact(BaseModel):
 
 class AdminUserCreateRequest(_StaffContact):
     username: str = Field(min_length=3, max_length=100)
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=1, max_length=128)
     role: str
     full_name: Optional[str] = None
     is_active: bool = True
@@ -52,7 +56,7 @@ class AdminUserCreateRequest(_StaffContact):
 class AdminUserUpdateRequest(_StaffContact):
     role: Optional[str] = None
     full_name: Optional[str] = None
-    password: Optional[str] = Field(default=None, min_length=8, max_length=128)
+    password: Optional[str] = Field(default=None, min_length=1, max_length=128)
     is_active: Optional[bool] = None
 
 class RoleAssignmentRequest(BaseModel):
@@ -91,6 +95,7 @@ class AuditLogResponse(BaseModel):
     method: Optional[str]
     status_code: Optional[int] = None
     ip_address: Optional[str] = None
+    patient_id: Optional[str] = None
     details: Optional[str]
     created_at: datetime
 

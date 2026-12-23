@@ -1,6 +1,7 @@
-from sqlalchemy import Column, String, Integer, DateTime, Boolean, ForeignKey, Index, Text
+from sqlalchemy import Column, String, Integer, DateTime, Boolean, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from datetime import datetime
+from app.core.crypto import EncryptedText
 from app.db.base import Base
 
 class User(Base):
@@ -21,6 +22,12 @@ class User(Base):
     address = Column(Text, nullable=True)
     # Set when a photo is stored in staff_photos; also lets clients cache-bust the image.
     photo_updated_at = Column(DateTime, nullable=True)
+    # Two-step sign-in (TOTP authenticator app). The secret is encrypted at rest; recovery
+    # codes are stored as SHA-256 hashes (JSON list); mfa_last_step stops a code being reused.
+    mfa_secret = Column(EncryptedText, nullable=True)
+    mfa_enabled_at = Column(DateTime, nullable=True)
+    mfa_recovery_codes = Column(Text, nullable=True)
+    mfa_last_step = Column(Integer, nullable=True)
     failed_login_attempts = Column(Integer, default=0, nullable=False, server_default="0")
     locked_until = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

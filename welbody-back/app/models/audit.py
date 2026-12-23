@@ -17,6 +17,8 @@ class AuditLog(Base):
     method = Column(String(10), nullable=True)
     status_code = Column(Integer, nullable=True)
     ip_address = Column(String(64), nullable=True)
+    # The patient whose record was read or changed, so "who viewed this patient" is one query.
+    patient_id = Column(String(50), nullable=True, index=True)
     details = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
 

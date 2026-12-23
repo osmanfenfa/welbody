@@ -4,6 +4,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core import rate_limit
 from app.core.config import settings
 from app.core.dependencies import get_current_user, get_db
 from app.core.logging import get_logger
@@ -11,7 +12,7 @@ from app.core.security import normalize_role, permissions_for
 from app.db.tenant import system_access
 from app.schemas.admin import AuthResponse
 from app.services.audit_service import AuditService
-from app.services import badge_service, device_service
+from app.services import badge_service, device_service, login_flow, mfa_service, monitor_service
 from app.services.auth_service import AuthService, utcnow
 from app.models.user import User
 
@@ -31,28 +32,92 @@ class BadgeLoginRequest(BaseModel):
     password: Optional[str] = Field(default=None, max_length=128)
 
 
+class MfaTokenRequest(BaseModel):
+    mfa_token: str = Field(min_length=20, max_length=2000)
+
+
+class MfaCodeRequest(MfaTokenRequest):
+    # A 6-digit code from the app, or a recovery code (xxxx-xxxx-xxxx).
+    code: str = Field(min_length=6, max_length=20)
+
+
 def _client_ip(request: Request) -> Optional[str]:
     return request.client.host if request.client else None
 
 
-@router.post("/login", response_model=AuthResponse)
+@router.post("/login", response_model=AuthResponse, dependencies=[Depends(rate_limit.sign_in)])
 def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
-    """Authenticate any staff member. Sets the refresh cookie and returns an access token."""
+    """Authenticate any staff member. Sets the refresh cookie and returns an access token.
+    Accounts with two-step sign-in (all admins) get 428 mfa_required / mfa_setup_required."""
     # Runs before the hospital is known: the username lookup must see every hospital.
     with system_access(db):
-        user = AuthService.authenticate(db, payload.username, payload.password)
-        if normalize_role(user.role) != "ADMIN":  # admins cannot use ID cards
-            device_service.trust(db, request, response, user)
-        body = AuthService.start_session(db, user, response)
-        AuditService.log_event(
-            db=db, event_type="LOGIN", hospital_id=user.hospital_id,
-            user_id=user.user_id, username=user.username,
-            endpoint="/auth/login", method="POST", ip_address=_client_ip(request),
-        )
-    return body
+        user = login_flow.check_password(db, request, payload.username, payload.password)
+        return login_flow.finish(db, request, response, user, "LOGIN", "/auth/login")
 
 
-@router.post("/badge-login", response_model=AuthResponse)
+# ── Two-step sign-in ───────────────────────────────────────────────────────
+@router.post("/mfa/setup", dependencies=[Depends(rate_limit.sign_in)])
+def mfa_setup(payload: MfaTokenRequest, db: Session = Depends(get_db)):
+    """After the password: a new authenticator secret, as a QR code to scan."""
+    with system_access(db):
+        user = mfa_service.user_from_token(db, payload.mfa_token)
+        AuthService.check_not_locked(user)
+        return mfa_service.start_setup(db, user)
+
+
+@router.post("/mfa/enable", response_model=AuthResponse, dependencies=[Depends(rate_limit.sign_in)])
+def mfa_enable(payload: MfaCodeRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Confirm the first code: turns two-step sign-in on and signs in. The reply carries
+    the recovery codes, shown once."""
+    with system_access(db):
+        user = mfa_service.user_from_token(db, payload.mfa_token)
+        AuthService.check_not_locked(user)
+        try:
+            codes = mfa_service.enable(db, user, payload.code)
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+                login_flow.failed_code(db, request, user)
+            raise
+        AuditService.log_event(db=db, event_type="MFA_ENABLED", hospital_id=user.hospital_id, user_id=user.user_id,
+                               username=user.username, endpoint="/auth/mfa/enable", method="POST",
+                               ip_address=_client_ip(request))
+        body = login_flow.start(db, request, response, user, "LOGIN", "/auth/mfa/enable", "two-step sign-in")
+        return {**body, "recovery_codes": codes}
+
+
+@router.post("/mfa/verify", response_model=AuthResponse, dependencies=[Depends(rate_limit.sign_in)])
+def mfa_verify(payload: MfaCodeRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    """The second step: a code from the authenticator app, or a one-time recovery code."""
+    with system_access(db):
+        user = mfa_service.user_from_token(db, payload.mfa_token)
+        AuthService.check_not_locked(user)
+        try:
+            how = mfa_service.verify(db, user, payload.code)
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+                login_flow.failed_code(db, request, user)
+            raise
+        details = "two-step sign-in"
+        if how == "recovery_code":
+            left = mfa_service.recovery_codes_left(user)
+            details = f"two-step sign-in with a recovery code ({left} left)"
+            monitor_service.raise_alert(user.hospital_id, "mfa_recovery_code", "warning",
+                                        f"{user.username} signed in with a recovery code ({left} left).",
+                                        {"username": user.username, "ip": _client_ip(request)})
+        return login_flow.start(db, request, response, user, "LOGIN", "/auth/mfa/verify", details)
+
+
+@router.get("/mfa/status")
+def mfa_status(current_user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.user_id == current_user["user_id"]).first()
+    return {
+        "enabled": mfa_service.is_enabled(user),
+        "required": mfa_service.required_for(user),
+        "recovery_codes_left": mfa_service.recovery_codes_left(user) if mfa_service.is_enabled(user) else 0,
+    }
+
+
+@router.post("/badge-login", response_model=AuthResponse, dependencies=[Depends(rate_limit.sign_in)])
 def badge_login(payload: BadgeLoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     """Sign in by scanning a staff ID card (see app/services/badge_service.py).
 
@@ -65,6 +130,7 @@ def badge_login(payload: BadgeLoginRequest, request: Request, response: Response
         user = db.query(User).filter(User.user_id == badge.user_id).first() if badge else None
         if not badge or not user or not user.is_active or normalize_role(user.role) == "ADMIN":
             logger.warning("badge sign-in rejected", extra={"ip": _client_ip(request)})
+            monitor_service.failed_login(user.hospital_id if user else None, _client_ip(request))
             raise invalid
 
         # On a browser this person has not used with their password, the card alone is not enough.
@@ -81,7 +147,7 @@ def badge_login(payload: BadgeLoginRequest, request: Request, response: Response
                     },
                 )
             # Same checks as a password sign-in: lockout after repeated failures, generic error.
-            AuthService.authenticate(db, user.username, payload.password)
+            login_flow.check_password(db, request, user.username, payload.password)
             device_service.trust(db, request, response, user)
 
         badge.last_used_at = utcnow()

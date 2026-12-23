@@ -14,6 +14,8 @@ const TABS = [
   { key: 'completed',   label: 'Completed',   color: 'text-green-600'  },
 ]
 
+const FETCH = { pending: getPending, in_progress: getInProgress, completed: getCompleted }
+
 function ResultForm({ request, onSave, onCancel, saving, error }) {
   const [f, setF] = useState({ result_data: '', result_numeric: '', result_unit: '', reference_range: '', interpretation: '', abnormal_flag: 'Normal', technician_name: '' })
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }))
@@ -46,28 +48,31 @@ export default function LabQueue() {
   const [saving, setSaving] = useState(false)
   const [acting, setActing] = useState(null)
 
-  const load = useCallback(async (t = tab) => {
+  const load = useCallback(async (t) => {
     setLoading(true)
     try {
-      let res
-      if (t === 'pending')     res = await getPending()
-      else if (t === 'in_progress') res = await getInProgress()
-      else                     res = await getCompleted()
-      setData(d => ({ ...d, [t]: res.data?.requests || res.data?.completed || res.data || [] }))
+      const res = await FETCH[t]({ limit: 200 })
+      setData(d => ({ ...d, [t]: res.data?.requests || [] }))
     } finally { setLoading(false) }
-  }, [tab])
+  }, [])
 
-  useEffect(() => { load(tab) }, [tab])
+  useEffect(() => { load(tab) }, [tab, load])
 
   const handleStart = async (requestId) => {
     setActing(requestId)
-    try { await startRequest(requestId); load(tab) } finally { setActing(null) }
+    try { await startRequest(requestId); setData(d => ({ ...d, in_progress: undefined })); load(tab) }
+    finally { setActing(null) }
   }
 
   const [formError, setFormError] = useState('')
   const handleSubmitResult = async (formData) => {
     setSaving(true); setFormError('')
-    try { await submitResult(formData); setModal(null); load(tab) }
+    try {
+      await submitResult(formData)
+      setModal(null)
+      setData(d => ({ ...d, completed: undefined })) // refetched when opened
+      load(tab)
+    }
     catch (e) { setFormError(errorMessage(e, 'Could not submit')) }
     finally { setSaving(false) }
   }
@@ -78,7 +83,7 @@ export default function LabQueue() {
     <div>
       <div className="flex gap-1 mb-6 border-b border-slate-200">
         {TABS.map(t => (
-          <button key={t.key} onClick={() => setTab(t.key)}
+          <button key={t.key} onClick={() => setTab(t.key)} aria-pressed={tab === t.key}
             className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${tab === t.key ? `border-primary-600 ${t.color}` : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
             {t.label} {data[t.key] !== undefined && <span className="ml-1 text-xs bg-slate-100 px-1.5 py-0.5 rounded-full">{data[t.key]?.length || 0}</span>}
           </button>
@@ -99,6 +104,13 @@ export default function LabQueue() {
                   <p className="font-medium text-slate-900 text-sm">{r.test_type}</p>
                   <p className="text-xs text-slate-500">Patient: {r.patient_id} · Dr. {r.doctor_name}</p>
                   {r.clinical_indication && <p className="text-xs text-slate-400 truncate">{r.clinical_indication}</p>}
+                  {tab === 'completed' && r.result && (
+                    <p className="text-xs text-slate-700 mt-0.5">
+                      {r.result.result_data}
+                      {r.result.result_numeric != null && ` · ${r.result.result_numeric}${r.result.result_unit ? ' ' + r.result.result_unit : ''}`}
+                      {r.result.reference_range && <span className="text-slate-400"> (ref {r.result.reference_range})</span>}
+                    </p>
+                  )}
                   <p className="text-xs text-slate-400">{new Date(r.created_at).toLocaleString()}</p>
                 </div>
               </div>
@@ -114,8 +126,8 @@ export default function LabQueue() {
                     <CheckCircle className="h-3 w-3" /> Submit Result
                   </button>
                 )}
-                {tab === 'completed' && r.result && (
-                  <Badge label={r.result.abnormal_flag || 'Done'} color={r.result.abnormal_flag === 'Normal' ? 'green' : 'red'} />
+                {tab === 'completed' && (
+                  <Badge label={r.result?.abnormal_flag || 'Done'} color={!r.result?.abnormal_flag || r.result.abnormal_flag === 'Normal' ? 'green' : 'red'} />
                 )}
               </div>
             </div>

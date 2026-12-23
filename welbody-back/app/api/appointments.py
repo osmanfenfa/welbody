@@ -101,8 +101,8 @@ def create_appointment(
 
 @router.get("", response_model=AppointmentListResponse)
 def list_appointments(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     patient_id: Optional[str] = Query(None),
     doctor_id: Optional[str] = Query(None),
     department_id: Optional[str] = Query(None),

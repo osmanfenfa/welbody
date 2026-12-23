@@ -21,7 +21,7 @@ from app.models.patient import Patient
 from app.models.prescription import Prescription
 from app.models.triage import Triage
 from app.models.user import User
-from app.services import export_service
+from app.services import export_service, monitor_service
 from app.services.audit_service import AuditService
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -197,5 +197,6 @@ def export_data(
 
     AuditService.log_for_user(db, current_user, "DATA_EXPORT", "/admin/export", "GET",
                               f"format={format} datasets={','.join(keys)}")
+    monitor_service.data_export(hospital_id, current_user["user_id"], current_user["username"], ",".join(keys))
     return Response(content=content, media_type=media,
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})

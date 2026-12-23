@@ -1,5 +1,6 @@
 // Small building blocks so every form in the app looks and behaves the same:
 // labels above fields, two columns on wider screens, actions bottom-right.
+import { Children, cloneElement, isValidElement, useId } from 'react'
 import { AlertCircle } from 'lucide-react'
 
 export function FormGrid({ children, cols = 2 }) {
@@ -7,14 +8,38 @@ export function FormGrid({ children, cols = 2 }) {
   return <div className={`grid grid-cols-1 ${grid} gap-x-4 gap-y-4`}>{children}</div>
 }
 
+const FIELD_TAGS = new Set(['input', 'select', 'textarea'])
+
+// Ties the label (and hint) to the field inside, so screen readers announce them.
+function linkField(children, id, hintId, required) {
+  const only = Children.count(children) === 1 ? Children.only(children) : null
+  if (!isValidElement(only) || !FIELD_TAGS.has(only.type)) return { children, htmlFor: undefined }
+  const fieldId = only.props.id || id
+  return {
+    htmlFor: fieldId,
+    children: cloneElement(only, {
+      id: fieldId,
+      'aria-describedby': only.props['aria-describedby'] || hintId,
+      'aria-required': only.props['aria-required'] ?? (required || undefined),
+    }),
+  }
+}
+
 export function Field({ label, required, full, span, children, hint }) {
+  const id = useId()
+  const hintId = hint ? `${id}-hint` : undefined
+  const linked = linkField(children, id, hintId, required)
   // Written out in full so Tailwind sees the class names.
   const width = full ? 'sm:col-span-full' : span === 2 ? 'sm:col-span-2' : ''
   return (
     <div className={width}>
-      {label && <label className="label">{label}{required && <span className="text-red-500 ml-0.5">*</span>}</label>}
-      {children}
-      {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
+      {label && (
+        <label className="label" htmlFor={linked.htmlFor}>
+          {label}{required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}
+        </label>
+      )}
+      {linked.children}
+      {hint && <p id={hintId} className="mt-1 text-xs text-slate-400">{hint}</p>}
     </div>
   )
 }
@@ -28,7 +53,8 @@ export function FormError({ error }) {
   )
 }
 
-export function FormActions({ saving, label = 'Save', savingLabel = 'Saving…', onCancel, disabled, icon: Icon }) {
+export function FormActions({ saving, label = 'Save', savingLabel = 'Saving…', onCancel, disabled, icon }) {
+  const Icon = icon
   return (
     <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
       {onCancel && <button type="button" onClick={onCancel} className="btn-secondary">Cancel</button>}
@@ -43,7 +69,7 @@ export function FormActions({ saving, label = 'Save', savingLabel = 'Saving…',
 export function Segmented({ options, value, onChange, size = 'md' }) {
   const pad = size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-sm'
   return (
-    <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+    <div role="group" className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
       {options.map(o => {
         const opt = typeof o === 'string' ? { value: o, label: o } : o
         const active = value === opt.value

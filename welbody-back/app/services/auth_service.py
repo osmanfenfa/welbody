@@ -58,12 +58,7 @@ class AuthService:
             )
 
         if not verify_password(password, user.hashed_password):
-            user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
-            if user.failed_login_attempts >= settings.MAX_FAILED_LOGINS:
-                user.locked_until = now + timedelta(minutes=settings.LOCKOUT_MINUTES)
-                user.failed_login_attempts = 0
-                logger.warning("account locked after repeated failures", extra={"user_id": user.user_id})
-            db.commit()
+            AuthService.record_failure(db, user)
             raise _INVALID_CREDENTIALS
 
         # Checked only after the password, so these do not reveal that the account exists.
@@ -78,6 +73,26 @@ class AuthService:
             db.commit()
         return user
 
+    @staticmethod
+    def check_not_locked(user: User) -> None:
+        now = utcnow()
+        if user.locked_until and user.locked_until > now:
+            minutes = max(1, int((user.locked_until - now).total_seconds() // 60) + 1)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Too many failed attempts. Try again in {minutes} minute(s).",
+            )
+
+    @staticmethod
+    def record_failure(db: Session, user: User) -> None:
+        """A wrong password or two-step code: counts towards the account lockout."""
+        user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
+        if user.failed_login_attempts >= settings.MAX_FAILED_LOGINS:
+            user.locked_until = utcnow() + timedelta(minutes=settings.LOCKOUT_MINUTES)
+            user.failed_login_attempts = 0
+            logger.warning("account locked after repeated failures", extra={"user_id": user.user_id})
+        db.commit()
+
     # ── Tokens ───────────────────────────────────────────────────────────────
     @staticmethod
     def _issue_refresh(db: Session, user_id: str, family_id: Optional[str] = None) -> tuple[str, RefreshToken]:
@@ -86,6 +101,7 @@ class AuthService:
             family_id=family_id or uuid4().hex,
             user_id=user_id,
             expires_at=utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+            created_at=utcnow(),
         )
         db.add(record)
         token = encode_refresh_token(
@@ -119,6 +135,14 @@ class AuthService:
             logger.warning("refresh token reuse detected", extra={"user_id": record.user_id})
             raise _SESSION_EXPIRED
         if record.expires_at <= utcnow():
+            raise _SESSION_EXPIRED
+        # Idle timeout: an active browser renews its session at least every
+        # ACCESS_TOKEN_EXPIRE_MINUTES, so an older token means nobody used it for longer
+        # than IDLE_TIMEOUT_MINUTES.
+        idle_limit = timedelta(minutes=settings.IDLE_TIMEOUT_MINUTES + settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+        if record.created_at and record.created_at <= utcnow() - idle_limit:
+            AuthService.revoke_family(db, record.family_id)
+            db.commit()
             raise _SESSION_EXPIRED
 
         user = db.query(User).filter(User.user_id == record.user_id).first()
@@ -175,6 +199,8 @@ class AuthService:
             "role": role,
             "hospital_id": user.hospital_id,
             "permissions": permissions_for(role),
+            "idle_timeout_minutes": settings.IDLE_TIMEOUT_MINUTES,
+            "mfa_enabled": bool(user.mfa_enabled_at),
         }
 
     @staticmethod

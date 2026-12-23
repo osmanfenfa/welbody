@@ -2,65 +2,69 @@ import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Building2, ClipboardList, Stethoscope,
   FlaskConical, Pill, Calendar, Activity, FileText, X, ShieldCheck,
-  BarChart3, Download, IdCard, MessageSquare, TestTubes
+  BarChart3, Download, IdCard, MessageSquare, TestTubes, ShieldAlert
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import Logo from './Logo'
+import { useT } from '../i18n/I18nProvider'
 
 const navByRole = {
   ADMIN: [
-    { to: '/dashboard',    icon: LayoutDashboard, label: 'Dashboard' },
-    { to: '/admin/analytics', icon: BarChart3,     label: 'Analytics' },
-    { to: '/admin/users',  icon: Users,            label: 'Staff Users' },
-    { to: '/admin/id-cards', icon: IdCard,         label: 'Staff ID Cards' },
-    { to: '/admin/departments', icon: Building2,   label: 'Departments' },
-    { to: '/appointments', icon: Calendar,         label: 'Appointments' },
-    { to: '/admin/assignments', icon: ClipboardList, label: 'Care Assignments' },
-    { to: '/admin/lab-tests', icon: TestTubes,     label: 'Lab Tests' },
-    { to: '/drugs',        icon: FileText,         label: 'Drug Inventory' },
-    { to: '/admin/feedback', icon: MessageSquare,  label: 'Complaints & Ideas' },
-    { to: '/admin/export', icon: Download,         label: 'Export Data' },
-    { to: '/admin/audit',  icon: ShieldCheck,      label: 'Audit Logs' },
+    { to: '/dashboard',    icon: LayoutDashboard, label: 'nav.dashboard' },
+    { to: '/admin/analytics', icon: BarChart3,     label: 'nav.analytics' },
+    { to: '/admin/users',  icon: Users,            label: 'nav.staff' },
+    { to: '/admin/id-cards', icon: IdCard,         label: 'nav.idCards' },
+    { to: '/admin/departments', icon: Building2,   label: 'nav.departments' },
+    { to: '/appointments', icon: Calendar,         label: 'nav.appointments' },
+    { to: '/admin/assignments', icon: ClipboardList, label: 'nav.careAssignments' },
+    { to: '/admin/lab-tests', icon: TestTubes,     label: 'nav.labTests' },
+    { to: '/drugs',        icon: FileText,         label: 'nav.drugs' },
+    { to: '/admin/feedback', icon: MessageSquare,  label: 'nav.feedback' },
+    { to: '/admin/export', icon: Download,         label: 'nav.export' },
+    { to: '/admin/security', icon: ShieldAlert,    label: 'nav.security' },
+    { to: '/admin/audit',  icon: ShieldCheck,      label: 'nav.audit' },
   ],
   DOCTOR: [
-    { to: '/dashboard',    icon: LayoutDashboard,  label: 'Dashboard' },
-    { to: '/patients',     icon: Users,            label: 'Patients' },
-    { to: '/appointments', icon: Calendar,         label: 'Appointments' },
-    { to: '/admin/assignments', icon: ClipboardList, label: 'Care Assignments' },
+    { to: '/dashboard',    icon: LayoutDashboard,  label: 'nav.dashboard' },
+    { to: '/patients',     icon: Users,            label: 'nav.patients' },
+    { to: '/appointments', icon: Calendar,         label: 'nav.appointments' },
+    { to: '/admin/assignments', icon: ClipboardList, label: 'nav.careAssignments' },
   ],
   ATTENDING_DOCTOR: [
-    { to: '/dashboard',    icon: LayoutDashboard,  label: 'Dashboard' },
-    { to: '/patients',     icon: Users,            label: 'Patients' },
-    { to: '/appointments', icon: Calendar,         label: 'Appointments' },
+    { to: '/dashboard',    icon: LayoutDashboard,  label: 'nav.dashboard' },
+    { to: '/patients',     icon: Users,            label: 'nav.patients' },
+    { to: '/appointments', icon: Calendar,         label: 'nav.appointments' },
   ],
   NURSE: [
-    { to: '/dashboard',    icon: LayoutDashboard,  label: 'Dashboard' },
-    { to: '/assignments',  icon: ClipboardList,    label: 'My Assignments' },
-    { to: '/appointments', icon: Calendar,         label: 'Appointments' },
+    { to: '/dashboard',    icon: LayoutDashboard,  label: 'nav.dashboard' },
+    { to: '/assignments',  icon: ClipboardList,    label: 'nav.myAssignments' },
+    { to: '/appointments', icon: Calendar,         label: 'nav.appointments' },
   ],
   SURGEON: [
-    { to: '/dashboard',    icon: LayoutDashboard,  label: 'Dashboard' },
-    { to: '/assignments',  icon: ClipboardList,    label: 'My Assignments' },
-    { to: '/appointments', icon: Calendar,         label: 'Appointments' },
+    { to: '/dashboard',    icon: LayoutDashboard,  label: 'nav.dashboard' },
+    { to: '/assignments',  icon: ClipboardList,    label: 'nav.myAssignments' },
+    { to: '/appointments', icon: Calendar,         label: 'nav.appointments' },
   ],
   TRIAGE: [
-    { to: '/dashboard',      icon: LayoutDashboard, label: 'Dashboard' },
-    { to: '/patients',       icon: Users,           label: 'Patients' },
-    { to: '/patients/register', icon: Activity,     label: 'Register Patient' },
-    { to: '/appointments',   icon: Calendar,        label: 'Appointments' },
+    { to: '/dashboard',      icon: LayoutDashboard, label: 'nav.dashboard' },
+    { to: '/patients',       icon: Users,           label: 'nav.patients' },
+    { to: '/patients/register', icon: Activity,     label: 'nav.register' },
+    { to: '/appointments',   icon: Calendar,        label: 'nav.appointments' },
   ],
   LAB_TECHNICIAN: [
-    { to: '/dashboard',   icon: LayoutDashboard,    label: 'Dashboard' },
-    { to: '/lab',         icon: FlaskConical,       label: 'Lab Queue' },
+    { to: '/dashboard',   icon: LayoutDashboard,    label: 'nav.dashboard' },
+    { to: '/lab',         icon: FlaskConical,       label: 'nav.labQueue' },
   ],
   PHARMACIST: [
-    { to: '/dashboard',   icon: LayoutDashboard,    label: 'Dashboard' },
-    { to: '/pharmacy',    icon: Pill,               label: 'Prescriptions' },
-    { to: '/drugs',       icon: FileText,           label: 'Drug Inventory' },
+    { to: '/dashboard',   icon: LayoutDashboard,    label: 'nav.dashboard' },
+    { to: '/pharmacy',    icon: Pill,               label: 'nav.prescriptions' },
+    { to: '/drugs',       icon: FileText,           label: 'nav.drugs' },
   ],
 }
 
-function NavItem({ to, icon: Icon, label, onClick }) {
+function NavItem({ to, icon, label, onClick }) {
+  const { t } = useT()
+  const Icon = icon
   return (
     <NavLink
       to={to}
@@ -74,25 +78,26 @@ function NavItem({ to, icon: Icon, label, onClick }) {
         }`
       }
     >
-      <Icon className="h-4 w-4 shrink-0" />
-      <span>{label}</span>
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span>{t(label)}</span>
     </NavLink>
   )
 }
 
 export default function Sidebar({ open, onClose }) {
   const { user } = useAuth()
+  const { t } = useT()
   const base = navByRole[user?.role] || []
   // Every staff member (not the admin, who receives them) can send complaints and suggestions.
   const items = user?.role && user.role !== 'ADMIN'
-    ? [...base, { to: '/feedback', icon: MessageSquare, label: 'Complaints & Ideas' }]
+    ? [...base, { to: '/feedback', icon: MessageSquare, label: 'nav.feedback' }]
     : base
 
   return (
     <>
       {/* Mobile overlay */}
       {open && (
-        <div className="fixed inset-0 bg-black/50 z-30 lg:hidden" onClick={onClose} />
+        <div className="fixed inset-0 bg-black/50 z-30 lg:hidden" onClick={onClose} aria-hidden="true" />
       )}
 
       <aside
@@ -105,13 +110,13 @@ export default function Sidebar({ open, onClose }) {
             <Logo tone="dark" className="h-7 w-auto" />
             <span className="text-white font-bold text-lg tracking-tight">Welbody</span>
           </div>
-          <button onClick={onClose} className="lg:hidden text-slate-400 hover:text-white p-1">
-            <X className="h-5 w-5" />
+          <button onClick={onClose} className="lg:hidden text-slate-400 hover:text-white p-1" aria-label={t('nav.close')}>
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label={t('nav.main')}>
           {items.map((item) => (
             <NavItem key={item.to} {...item} onClick={onClose} />
           ))}
@@ -120,7 +125,7 @@ export default function Sidebar({ open, onClose }) {
         {/* User info */}
         <div className="px-4 py-4 border-t border-slate-700">
           <div className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-full bg-primary-600 flex items-center justify-center text-white text-sm font-bold shrink-0">
+            <div className="h-8 w-8 rounded-full bg-primary-600 flex items-center justify-center text-white text-sm font-bold shrink-0" aria-hidden="true">
               {user?.username?.[0]?.toUpperCase()}
             </div>
             <div className="min-w-0">

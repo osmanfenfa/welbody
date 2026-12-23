@@ -103,8 +103,9 @@ def test_every_role_permission_is_used_by_some_endpoint(app):
     """The permission map should describe exactly what the server enforces."""
     import inspect
 
+    from tests.conftest import all_routes
     used = set()
-    for route in app.routes:
+    for route in all_routes(app):
         for dep in getattr(getattr(route, "dependant", None), "dependencies", []) or []:
             stack = [dep]
             while stack:
