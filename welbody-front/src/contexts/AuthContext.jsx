@@ -11,7 +11,7 @@ const toUser = (data) => ({
   role: data.role,
   hospital_id: data.hospital_id,
   permissions: data.permissions || [],
-  idle_timeout_minutes: data.idle_timeout_minutes || 15,
+  idle_timeout_minutes: data.idle_timeout_minutes || 30,
   mfa_enabled: !!data.mfa_enabled,
 })
 
@@ -21,7 +21,7 @@ export function AuthProvider({ children }) {
   const [restoring, setRestoring] = useState(true)
   // Why the last session ended ("idle" | "expired"), shown on the sign-in page.
   const [signedOutReason, setSignedOutReason] = useState(null)
-  const [idleMinutes, setIdleMinutes] = useState(15)
+  const [idleMinutes, setIdleMinutes] = useState(30)
 
   useEffect(() => {
     // Drop any credentials an older version of the app left in storage.

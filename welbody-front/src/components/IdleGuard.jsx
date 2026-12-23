@@ -17,7 +17,7 @@ export default function IdleGuard() {
   const { user, logout } = useAuth()
   const { t } = useT()
   const navigate = useNavigate()
-  const minutes = user?.idle_timeout_minutes || 15
+  const minutes = user?.idle_timeout_minutes || 30
   const last = useRef(0)
   const lastRenew = useRef(0)
   const [left, setLeft] = useState(null) // seconds until sign-out while the warning shows

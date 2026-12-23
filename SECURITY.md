@@ -44,7 +44,7 @@ Migration `0006` encrypts existing clinical text. It uses `FIELD_ENCRYPTION_KEYS
   - `ADMIN_MFA_REQUIRED=false` turns this off. Not recommended.
 - Per-account lockout after repeated wrong passwords, plus a per-IP limit on the password, ID-card and signup routes (`LOGIN_ATTEMPTS_PER_IP`, `SIGNUPS_PER_IP_PER_HOUR`).
 - Passwords: at least 10 characters. Common passwords, keyboard runs and the person's own name are refused.
-- Sessions end after 15 minutes without activity (`IDLE_TIMEOUT_MINUTES`).
+- Sessions end after 30 minutes without activity (`IDLE_TIMEOUT_MINUTES`).
 
 **The per-IP counters are kept in the API process's memory.** With more than one worker or server, each one counts separately, so also rate-limit `/auth/*` and `/admin/login` at the proxy or CDN (Cloudflare rate-limiting rule, nginx `limit_req`).
 

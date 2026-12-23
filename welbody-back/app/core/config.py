@@ -83,7 +83,7 @@ class Settings:
         # Sign out after this long without activity. The browser signs out after
         # IDLE_TIMEOUT_MINUTES; the server refuses to renew a session left idle longer
         # than that plus one access-token lifetime.
-        self.IDLE_TIMEOUT_MINUTES: int = int(os.getenv("IDLE_TIMEOUT_MINUTES", "15"))
+        self.IDLE_TIMEOUT_MINUTES: int = int(os.getenv("IDLE_TIMEOUT_MINUTES", "30"))
 
         # Field-level encryption for the most sensitive clinical text.
         # Comma-separated Fernet keys: the first encrypts, all of them decrypt (key rotation).

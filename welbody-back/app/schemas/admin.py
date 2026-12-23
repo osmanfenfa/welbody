@@ -23,7 +23,7 @@ class AuthResponse(BaseModel):
     role: str
     hospital_id: Optional[str] = None
     permissions: List[str]
-    idle_timeout_minutes: int = 15
+    idle_timeout_minutes: int = 30
     mfa_enabled: bool = False
     # Only right after two-step sign-in is turned on: shown once, never again.
     recovery_codes: Optional[List[str]] = None
