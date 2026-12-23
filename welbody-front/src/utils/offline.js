@@ -66,7 +66,7 @@ export function flushOutbox() {
         if (isNetworkError(err)) break
         if (err.response?.status === 401) break // signed out: try after the next sign-in
         const detail = err.response?.data?.detail
-        saveOutbox(outbox().map((x) => (x.id === item.id ? { ...x, error: typeof detail === 'string' ? detail : `Error ${err.response?.status}` } : x)))
+        saveOutbox(outbox().map((x) => (x.id === item.id ? { ...x, error: typeof detail === 'string' ? detail : (typeof detail?.message === 'string' ? detail.message : `Error ${err.response?.status}`) } : x)))
       }
     }
   })().finally(() => { flushing = null; notify() })

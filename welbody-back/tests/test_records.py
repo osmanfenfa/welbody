@@ -101,6 +101,36 @@ def test_registration_needs_a_name_unless_unidentified(client, ward):
     assert r.status_code == 422 and "chest_pain" in r.json()["detail"]["fields"]
 
 
+def test_registration_errors_name_the_field_and_the_problem(client, ward):
+    """A refused registration says exactly which answer is wrong, not just "correct it"."""
+    url, h = "/triage/patients/register", ward["triage"]
+    r = client.post(url, headers=h, json={"first_name": "A", "vitals": {"temperature": 98.6}})
+    assert r.status_code == 422
+    d = r.json()["detail"]
+    assert d["fields"]["temperature"] == "98.6 looks like °F; enter it in °C (normal is about 37)"
+    assert d["message"] == ("Check these answers in vital signs: "
+                            "Temperature: 98.6 looks like °F; enter it in °C (normal is about 37).")
+
+    r = client.post(url, headers=h, json={"first_name": "A", "vitals": {"pulse": 88.5, "spo2": 101}})
+    d = r.json()["detail"]
+    assert d["fields"] == {"pulse": "Enter a whole number", "spo2": "Must be at most 100 %"}
+    assert "Pulse: enter a whole number" in d["message"]
+    assert "Oxygen saturation (SpO₂): must be at most 100 %" in d["message"]
+
+    r = client.post(url, headers=h, json={"first_name": "A", "vitals": {"systolic": 80, "diastolic": 120}})
+    assert r.json()["detail"]["fields"] == {"diastolic": "Must be lower than the systolic pressure"}
+
+    r = client.post(url, headers=h, json={"first_name": "A", "age": 200})
+    assert r.json()["detail"]["message"] == "Check these answers in identification: Age: must be at most 130."
+
+    r = client.post(url, headers=h, json={"complaints": "pain"})
+    assert "first name" in r.json()["detail"]
+
+    # Nothing was registered by the refused attempts; a correct one goes through.
+    ok = client.post(url, headers=h, json={"first_name": "A", "vitals": {"temperature": 37.0, "systolic": 120, "diastolic": 80}})
+    assert ok.status_code == 201, ok.text
+
+
 def test_old_style_registration_still_works(client, ward):
     body = _quick(client, ward["triage"], priority="urgent", vital_signs={"blood_pressure": "120/80"})
     t = body["latest_triage"]

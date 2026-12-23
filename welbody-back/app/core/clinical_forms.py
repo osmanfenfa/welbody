@@ -542,9 +542,19 @@ def section(key: str) -> dict:
     return found
 
 
-def _invalid(errors: dict[str, str]) -> HTTPException:
+def _invalid(errors: dict[str, str], sec: dict | None = None) -> HTTPException:
+    """422 whose message names every wrong answer, e.g.
+    "Check these answers: Temperature: must be at most 45 °C." The fields map lets a
+    form show each problem next to its own question."""
+    fmap = (sec or {}).get("field_map", {})
+    parts = []
+    for key, problem in errors.items():
+        label = fmap[key]["label"] if key in fmap else key.replace("_", " ").capitalize()
+        parts.append(f"{label}: {problem[:1].lower()}{problem[1:]}")
+    where = f" in {sec['title'].lower()}" if sec else ""
+    message = f"Check these answers{where}: " + "; ".join(parts) + "."
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                         detail={"message": "Some answers need correcting.", "fields": errors})
+                         detail={"message": message, "fields": errors})
 
 
 def _shown(fld: dict, values: dict) -> bool:
@@ -591,10 +601,13 @@ def _clean_value(fld: dict, value: Any, values: dict) -> Any:
             if num != int(num):
                 raise ValueError("Enter a whole number")
             num = int(num)
+        unit = f" {fld['unit']}" if fld.get("unit") else ""
+        if fld.get("unit") == "°C" and 86 <= num <= 113:
+            raise ValueError(f"{value} looks like °F; enter it in °C (normal is about 37)")
         if "min" in fld and num < fld["min"]:
-            raise ValueError(f"Must be at least {fld['min']}")
+            raise ValueError(f"Must be at least {fld['min']}{unit}")
         if "max" in fld and num > fld["max"]:
-            raise ValueError(f"Must be at most {fld['max']}")
+            raise ValueError(f"Must be at most {fld['max']}{unit}")
         return num
     if kind == "date":
         if not isinstance(value, str) or not _DATE.match(value):
@@ -642,10 +655,10 @@ def clean(sec: dict, data: Any) -> dict:
     """Validate answers against a section. Unknown keys are refused; answers to questions
     that are not asked (show_if) are dropped; blanks are dropped."""
     if not isinstance(data, dict):
-        raise _invalid({"_": "Send the answers as an object"})
+        raise _invalid({"_": "Send the answers as an object"}, sec)
     unknown = [k for k in data if k not in sec["field_map"]]
     if unknown:
-        raise _invalid({k: "Unknown field" for k in unknown})
+        raise _invalid({k: "Unknown field" for k in unknown}, sec)
     values = {k: (v.strip() if isinstance(v, str) else v) for k, v in data.items()}
     out: dict[str, Any] = {}
     errors: dict[str, str] = {}
@@ -665,8 +678,11 @@ def clean(sec: dict, data: Any) -> dict:
                 errors[key] = "Required"
             continue
         out[key] = value
+    if (sec["key"] == "vitals" and "diastolic" not in errors and "systolic" in out
+            and "diastolic" in out and out["diastolic"] >= out["systolic"]):
+        errors["diastolic"] = "Must be lower than the systolic pressure"
     if errors:
-        raise _invalid(errors)
+        raise _invalid(errors, sec)
     return out
 
 

@@ -55,7 +55,15 @@ test('a patient goes from registration to the pharmacy', async ({ browser }) => 
     await page.getByRole('button', { name: 'Female', exact: true }).click()
     await page.getByLabel('Age', { exact: true }).fill('34')
     await page.getByLabel('Presenting complaint').fill('Fever for three days')
+    // A temperature typed in °F is refused, with the reason next to the field.
+    await page.getByLabel('Temp').fill('101.2')
+    await page.getByRole('button', { name: 'Register and send to queue' }).click()
+    await expect(page.getByRole('alert')).toHaveText('Check these answers: Temperature: 101.2 looks like °F; enter it in °C (normal is about 37).')
+    await expect(page.getByLabel('Temp')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByText('101.2 looks like °F; enter it in °C (normal is about 37)', { exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Patient registered' })).toHaveCount(0)
     await page.getByLabel('Temp').fill('38.9')
+    await expect(page.getByLabel('Temp')).not.toHaveAttribute('aria-invalid', 'true')
     await page.getByLabel('Pulse').fill('112')
     await page.getByLabel('Resp. rate').fill('22')
     // TEWS 6 (temperature 2, pulse 2, respiratory rate 2): SATS suggests orange.
