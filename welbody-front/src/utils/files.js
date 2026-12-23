@@ -32,6 +32,7 @@ export async function blobErrorMessage(err, fallback) {
 export function errorMessage(err, fallback = 'Something went wrong') {
   const detail = err?.response?.data?.detail
   if (typeof detail === 'string') return detail
+  if (detail && typeof detail.message === 'string') return detail.message
   if (Array.isArray(detail)) return detail.map(d => d.msg?.replace(/^Value error, /, '')).join('; ')
   return fallback
 }

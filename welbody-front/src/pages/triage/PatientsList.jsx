@@ -10,6 +10,7 @@ import Badge from '../../components/Badge'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { useAuth } from '../../contexts/AuthContext'
+import { TriageChip } from '../../components/records/SectionCard'
 
 const PAGE = 50
 
@@ -30,6 +31,8 @@ export default function PatientsList() {
   const canPrint = can('patient.card.print')
   const [printing, setPrinting] = useState(null)
   const [limit, setLimit] = useState(PAGE)
+  // Triage: the waiting queue (open visits, most urgent first) or every patient.
+  const [view, setView] = useState('queue')
   // Doctors list their own patients and the waiting queue; a search also finds others by name.
   const isDoctor = hasRole('DOCTOR', 'ATTENDING_DOCTOR')
   const open = (p) => navigate(`/patients/${p.patient_id}`)
@@ -43,12 +46,13 @@ export default function PatientsList() {
     finally { setPrinting(null) }
   }
 
+  const queue = !isDoctor && view === 'queue' && !search
   const load = useCallback(() => {
     setLoading(true)
-    ;(isDoctor ? getDoctorPatients : listPatients)({ limit, q: search || undefined })
+    ;(isDoctor ? getDoctorPatients : listPatients)({ limit, q: search || undefined, visit_status: queue ? 'open' : undefined })
       .then(r => { setPatients(r.data.patients || []); setTotal(r.data.total || 0) })
       .finally(() => setLoading(false))
-  }, [search, limit, isDoctor])
+  }, [search, limit, isDoctor, queue])
 
   useEffect(() => {
     const t = setTimeout(load, 300)
@@ -63,6 +67,16 @@ export default function PatientsList() {
           <label htmlFor="patient-search" className="sr-only">Search patients</label>
           <input id="patient-search" type="search" className="input pl-9" placeholder="Search patients by name or ID…" value={search} onChange={e => { setSearch(e.target.value); setLimit(PAGE) }} />
         </div>
+        {!isDoctor && (
+          <div role="group" aria-label="Which patients" className="flex shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            {[['queue', 'Waiting'], ['all', 'All patients']].map(([v, label]) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => { setView(v); setLimit(PAGE) }}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === v ? 'bg-white text-primary-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-500'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {hasRole('TRIAGE') && (
           <button onClick={() => navigate('/patients/register')} className="btn-primary shrink-0">
             <Plus className="h-4 w-4" /> Register Patient
@@ -72,7 +86,7 @@ export default function PatientsList() {
 
       {loading ? <PageLoader /> : (
         <div className="card overflow-hidden">
-          <div className="px-5 py-3 border-b border-slate-100 text-xs text-slate-500">{total} patients</div>
+          <div className="px-5 py-3 border-b border-slate-100 text-xs text-slate-500">{queue ? `${total} waiting, most urgent first` : `${total} patients`}</div>
           {patients.length === 0 ? (
             <EmptyState
               title="No patients found"
@@ -92,9 +106,9 @@ export default function PatientsList() {
                     <tr>
                       <th className="table-th">Patient</th>
                       <th className="table-th">ID</th>
-                      <th className="table-th">Gender</th>
-                      <th className="table-th">DOB</th>
-                      <th className="table-th">Phone</th>
+                      <th className="table-th">Triage</th>
+                      <th className="table-th">Status</th>
+                      <th className="table-th">Sex / age</th>
                       <th className="table-th">Registered</th>
                       {canPrint && <th className="table-th"></th>}
                     </tr>
@@ -114,9 +128,9 @@ export default function PatientsList() {
                           </div>
                         </td>
                         <td className="table-td font-mono text-xs text-slate-500">{p.patient_id}</td>
-                        <td className="table-td capitalize">{p.gender || '—'}</td>
-                        <td className="table-td">{p.date_of_birth || '—'}</td>
-                        <td className="table-td">{p.phone || '—'}</td>
+                        <td className="table-td"><TriageChip category={p.latest_triage?.category} colour={p.latest_triage?.colour} />{!p.latest_triage?.category && '—'}</td>
+                        <td className="table-td text-xs text-slate-600">{p.latest_triage?.status || '—'}</td>
+                        <td className="table-td text-sm">{[p.gender, p.age != null ? `${p.age} ${(p.age_unit || 'years').toLowerCase()}` : p.date_of_birth].filter(Boolean).join(' · ') || '—'}</td>
                         <td className="table-td text-slate-400 text-xs">{fmtDate(p.created_at)}</td>
                         {canPrint && (
                           <td className="table-td text-right">
@@ -141,7 +155,8 @@ export default function PatientsList() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-slate-900">{p.first_name} {p.last_name}<NotInCare p={p} t={t} /></p>
-                      <p className="text-xs text-slate-400">{p.patient_id} · {p.gender || 'Unknown'}</p>
+                      <p className="text-xs text-slate-400">{p.patient_id} · {p.gender || 'Unknown'}{p.latest_triage?.status ? ` · ${p.latest_triage.status}` : ''}</p>
+                      <div className="mt-1"><TriageChip category={p.latest_triage?.category} colour={p.latest_triage?.colour} /></div>
                     </div>
                     <span className="text-slate-300">›</span>
                   </div>

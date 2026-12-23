@@ -47,6 +47,8 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "admin.badge.manage",
         "admin.security.manage",
         "fhir.export",
+        "record.admin.read",
+        "record.admin.edit",
         "appointment.manage",
         "patient.lookup",
         "assignment.create",
@@ -62,6 +64,9 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
     ],
     "DOCTOR": [
         "patient.read",
+        "record.read",
+        "record.care.edit",
+        "record.document.manage",
         "fhir.export",
         "patient.lookup",
         "report.generate",
@@ -81,6 +86,7 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
     ],
     "ATTENDING_DOCTOR": [
         "patient.read",
+        "record.read",
         "report.generate",
         "lab.catalog.read",
         "consultation.read",
@@ -105,6 +111,9 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
     ],
     "TRIAGE": [
         "patient.create",
+        "record.read",
+        "record.intake.edit",
+        "record.document.manage",
         "patient.read",
         "patient.update",
         "patient.lookup",

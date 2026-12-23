@@ -84,7 +84,7 @@ def create_assignment(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail=f"staff_id must be an active {expected_role.lower()} in your hospital")
     if start_date and end_date and end_date < start_date:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="end_date is before start_date")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="end_date is before start_date")
 
     already = db.query(Assignment.id).filter(
         Assignment.hospital_id == hospital_id, Assignment.patient_id == patient_id,

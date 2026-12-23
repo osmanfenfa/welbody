@@ -72,6 +72,21 @@ def require_permission(*permissions: str):
     return _checker
 
 
+def require_any_permission(*permissions: str):
+    """Allow the request if the caller's role grants at least one of the listed permissions.
+    The handler then checks the one it needs for the specific item (e.g. a record section)."""
+
+    def _checker(current_user: dict = Depends(get_current_user)) -> dict:
+        if not any(has_permissions(current_user.get("role"), p) for p in permissions):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to perform this action",
+            )
+        return current_user
+
+    return _checker
+
+
 def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
     if current_user.get("role") != "ADMIN":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only ADMIN users can perform this action")

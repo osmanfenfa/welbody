@@ -74,6 +74,8 @@ class Prescription(Base):
     status = Column(SQLEnum(PrescriptionStatus), default=PrescriptionStatus.ISSUED)
     prescribed_date = Column(DateTime, server_default=func.now(), nullable=False)
     dispensed_date = Column(DateTime, nullable=True)
+    dispensed_by_id = Column(String(50), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True)
+    dispensed_by_name = Column(String(200), nullable=True)
     expiry_date = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)

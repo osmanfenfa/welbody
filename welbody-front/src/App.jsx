@@ -2,6 +2,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { I18nProvider } from './i18n/I18nProvider'
 import SecurityCenter from './pages/admin/SecurityCenter'
+import AdminPatients from './pages/admin/Patients'
+import PatientAdminDetail from './pages/admin/PatientAdminDetail'
 import Layout from './components/Layout'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
@@ -57,6 +59,8 @@ function AppRoutes() {
       <Route path="/admin/departments" element={<ProtectedRoute roles={['ADMIN']}><AdminDepartments /></ProtectedRoute>} />
       <Route path="/admin/audit" element={<ProtectedRoute roles={['ADMIN']}><AuditLogs /></ProtectedRoute>} />
       <Route path="/admin/security" element={<ProtectedRoute roles={['ADMIN']}><SecurityCenter /></ProtectedRoute>} />
+      <Route path="/admin/patients" element={<ProtectedRoute roles={['ADMIN']}><AdminPatients /></ProtectedRoute>} />
+      <Route path="/admin/patients/:id" element={<ProtectedRoute roles={['ADMIN']}><PatientAdminDetail /></ProtectedRoute>} />
       <Route path="/admin/analytics" element={<ProtectedRoute roles={['ADMIN']}><Analytics /></ProtectedRoute>} />
       <Route path="/admin/export" element={<ProtectedRoute roles={['ADMIN']}><DataExport /></ProtectedRoute>} />
       <Route path="/admin/id-cards" element={<ProtectedRoute roles={['ADMIN']}><IdCards /></ProtectedRoute>} />

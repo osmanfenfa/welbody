@@ -124,7 +124,7 @@ def respond_to_feedback(
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Feedback not found")
     if payload.status is None and payload.admin_response is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Give a status or a response")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Give a status or a response")
     if payload.status is not None:
         item.status = payload.status
     if payload.admin_response is not None:

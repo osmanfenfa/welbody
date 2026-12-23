@@ -40,7 +40,7 @@ def replay(db: Session, current_user: dict, key: Optional[str], endpoint: str) -
     if not rec:
         return None
     if rec.endpoint != endpoint:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="This Idempotency-Key was already used for a different request")
     return JSONResponse(status_code=rec.status_code, content=json.loads(rec.response_body),
                         headers={"Idempotent-Replay": "true"})

@@ -1,7 +1,8 @@
 import json
+from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.hospital import Hospital
@@ -17,7 +18,8 @@ from app.schemas.triage import (
     TriageDataResponse,
     PatientDemography,
 )
-from app.services import access_service, idempotency
+from app.core import clinical_forms as cf
+from app.services import access_service, idempotency, record_service, triage_scoring
 from app.utils.id_generator import generate_patient_id, generate_triage_id
 from app.utils.pdf_generator import generate_patient_id_card_pdf
 
@@ -73,7 +75,7 @@ def _latest_triage(db: Session, patient_id: str) -> Optional[Triage]:
     return (
         db.query(Triage)
         .filter(Triage.patient_id == patient_id)
-        .order_by(Triage.created_at.desc())
+        .order_by(Triage.created_at.desc(), Triage.id.desc())
         .first()
     )
 
@@ -83,6 +85,12 @@ def _triage_to_response(record: Optional[Triage]) -> Optional[TriageDataResponse
     complaints, triage_notes = _parse_assessment(record.assessment_notes)
     return TriageDataResponse(
         triage_id=record.triage_id,
+        encounter_number=record.encounter_number,
+        status=record.status,
+        category=record.category,
+        colour=cf.triage_colour(record.category),
+        acuity=record.acuity,
+        tews=record.tews_score,
         nurse_name=record.nurse_name,
         priority=record.priority,
         complaints=complaints,
@@ -95,9 +103,14 @@ def _patient_to_response(patient: Patient, latest: Optional[Triage]) -> PatientR
     return PatientRecordResponse(
         patient_id=patient.patient_id,
         first_name=patient.first_name,
+        middle_name=patient.middle_name,
         last_name=patient.last_name,
+        age=patient.age,
+        age_unit=patient.age_unit,
+        identification_status=patient.identification_status,
+        hospital_number=patient.hospital_number,
         date_of_birth=patient.date_of_birth,
-        gender=patient.gender,
+        gender=record_service.display_sex(patient.gender),
         phone=patient.phone,
         address=patient.address,
         allergies=patient.allergies,
@@ -134,30 +147,93 @@ def register_patient(
     replayed = idempotency.replay(db, current_user, idempotency_key, "/triage/patients/register")
     if replayed:
         return replayed
+    unidentified = payload.identification_status == "Unidentified"
+    first_name = (payload.first_name or "").strip()
+    if not first_name and not unidentified:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail="Enter the first name, or register the patient as unidentified")
+    ident = cf.clean(cf.section("identification"), {
+        k: v for k, v in {
+            "identification_status": "Unidentified" if unidentified else "Identified",
+            "age": payload.age, "age_unit": payload.age_unit or ("Years" if payload.age is not None else None),
+            "sex": record_service.display_sex(payload.sex or payload.gender),
+        }.items() if v not in (None, "")
+    })
+    vitals = cf.clean(cf.section("vitals"), payload.vitals or {})
+    danger = cf.clean(cf.section("danger_signs"), payload.danger_signs or {})
+    visit_answers = cf.clean(cf.section("visit"), {k: v for k, v in {
+        "arrival_type": payload.arrival_type, "visit_type": payload.visit_type}.items() if v})
+    legacy = {"emergency": "Emergency", "urgent": "Urgent", "routine": "Non-Urgent"}
+    category = payload.category or legacy.get((payload.priority or "").lower())
+    if category and category not in cf.TRIAGE_CATEGORIES:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown triage category")
+    years = triage_scoring.age_in_years(ident.get("age"), ident.get("age_unit"), payload.date_of_birth)
+    suggestion = triage_scoring.suggest(vitals, danger, age_years=years)
+    complaint = payload.complaints
+
+    officer = _resolve_officer_name(db, current_user, payload.officer_name)
     patient = Patient(
         patient_id=generate_patient_id(db),
-        first_name=payload.first_name,
-        last_name=payload.last_name,
+        first_name=first_name or "Unidentified",
+        middle_name=(payload.middle_name or "").strip() or None,
+        last_name=(payload.last_name or "").strip() or None,
         date_of_birth=payload.date_of_birth,
-        gender=payload.gender,
+        gender=ident.get("sex"),
+        age=ident.get("age"),
+        age_unit=ident.get("age_unit"),
+        identification_status=ident["identification_status"],
+        patient_type="New Patient",
         phone=payload.phone,
         address=payload.address,
         allergies=payload.allergies,
         notes=payload.patient_notes or payload.notes,
         hospital_id=hospital_id,
+        registered_by_id=current_user.get("user_id"),
+        registered_by_name=record_service.staff_name(db, current_user),
     )
+    triage_id = generate_triage_id(db)
+    started = bool(vitals or danger or complaint or payload.vital_signs)
     triage_record = Triage(
-        triage_id=generate_triage_id(db),
+        triage_id=triage_id,
         patient_id=patient.patient_id,
         hospital_id=hospital_id,
-        nurse_name=_resolve_officer_name(db, current_user, payload.officer_name),
+        nurse_id=current_user.get("user_id"),
+        nurse_name=officer,
         priority=payload.priority,
         vital_signs=_serialize_vital_signs(payload.vital_signs),
-        assessment_notes=_serialize_assessment(payload.complaints, payload.triage_notes),
+        assessment_notes=_serialize_assessment(complaint, payload.triage_notes),
+        encounter_number=record_service.encounter_number(triage_id),
+        status="Awaiting Consultation" if category else "Triage in Progress" if started else "Awaiting Triage",
+        arrival_type=visit_answers.get("arrival_type"),
+        tews_score=suggestion["tews"],
     )
+    record_service.set_category(triage_record, category, suggestion["tews"])
     try:
         db.add(patient)
         db.add(triage_record)
+        db.flush()
+        now = datetime.utcnow()
+        visit_answers.setdefault("arrival_date", now.strftime("%Y-%m-%d"))
+        visit_answers.setdefault("arrival_time", now.strftime("%H:%M"))
+        record_service.store_section(db, current_user, patient, triage_record, "visit", visit_answers)
+        if vitals:
+            record_service.store_section(db, current_user, patient, triage_record, "vitals", vitals)
+            record_service.mirror_visit(db, patient, triage_record, "vitals", vitals)
+        record_service.store_section(db, current_user, patient, triage_record, "danger_signs", danger)
+        if complaint:
+            record_service.store_section(db, current_user, patient, triage_record, "assessment",
+                                         {"assessment_type": "Initial Assessment", "presenting_complaint": complaint})
+        if category:
+            classification = {"scale": "SATS", "category": category}
+            if suggestion["tews"] is not None:
+                classification["score"] = suggestion["tews"]
+            reason = (payload.classification_reason or "").strip()
+            if not reason and suggestion["reasons"]:
+                reason = "; ".join(suggestion["reasons"])[:4000]
+            if reason:
+                classification["reason"] = reason
+            record_service.store_section(db, current_user, patient, triage_record, "classification",
+                                         cf.clean(cf.section("classification"), classification))
         db.commit()
         db.refresh(patient)
         db.refresh(triage_record)
@@ -167,6 +243,7 @@ def register_patient(
 
     response = _patient_to_response(patient, triage_record).model_dump()
     response["id_card_url"] = f"/triage/patients/{patient.patient_id}/id-card"
+    response["suggestion"] = suggestion
     idempotency.save(db, current_user, idempotency_key, "/triage/patients/register", 201,
                      PatientRegistrationResponse.model_validate(response).model_dump(mode="json"))
     return response
@@ -174,6 +251,7 @@ def register_patient(
 @router.get("/patients", response_model=PatientListResponse)
 def list_patients(
     q: Optional[str] = None,
+    visit_status: Optional[str] = Query(None, description="Only patients whose latest visit has this status; 'open' for any open one"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=500),
     db: Session = Depends(get_db),
@@ -191,8 +269,22 @@ def list_patients(
                 Patient.first_name.ilike(pattern),
                 Patient.last_name.ilike(pattern),
                 Patient.phone.ilike(pattern),
+                Patient.hospital_number.ilike(pattern),
+                Patient.card_number.ilike(pattern),
             )
         )
+    if visit_status:
+        latest = (db.query(Triage.patient_id, func.max(Triage.id).label("last_id"))
+                  .group_by(Triage.patient_id).subquery())
+        wanted = cf.OPEN_STATUSES if visit_status == "open" else [visit_status]
+        query = (query.join(latest, latest.c.patient_id == Patient.patient_id)
+                 .join(Triage, Triage.id == latest.c.last_id)
+                 .filter(Triage.status.in_(wanted)))
+        total = query.count()
+        records = (query.order_by(Triage.acuity.is_(None), Triage.acuity, Triage.created_at)
+                   .offset(skip).limit(max(1, min(limit, 200))).all())
+        patients = [_patient_to_response(record, _latest_triage(db, record.patient_id)) for record in records]
+        return {"total": total, "patients": patients}
     total = query.count()
     records = query.order_by(Patient.updated_at.desc()).offset(max(skip, 0)).limit(max(1, min(limit, 200))).all()
     patients = [_patient_to_response(record, _latest_triage(db, record.patient_id)) for record in records]
@@ -235,8 +327,13 @@ def update_patient(
     )
     new_triage_record = None
     if should_add_triage:
+        new_id = generate_triage_id(db)
+        legacy = {"emergency": "Emergency", "urgent": "Urgent", "routine": "Non-Urgent"}
         new_triage_record = Triage(
-            triage_id=generate_triage_id(db),
+            triage_id=new_id,
+            encounter_number=record_service.encounter_number(new_id),
+            status="Awaiting Consultation" if data.get("priority") else "Triage in Progress",
+            nurse_id=current_user.get("user_id"),
             patient_id=patient.patient_id,
             hospital_id=hospital_id,
             nurse_name=_resolve_officer_name(db, current_user, data.get("officer_name")),
@@ -244,6 +341,7 @@ def update_patient(
             vital_signs=_serialize_vital_signs(data.get("vital_signs")),
             assessment_notes=_serialize_assessment(data.get("complaints"), data.get("triage_notes")),
         )
+        record_service.set_category(new_triage_record, legacy.get((data.get("priority") or "").lower()))
         db.add(new_triage_record)
 
     try:

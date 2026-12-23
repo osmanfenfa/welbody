@@ -15,6 +15,7 @@ const titles = {
   '/pharmacy':            'nav.prescriptions',
   '/drugs':               'nav.drugs',
   '/appointments':        'nav.appointments',
+  '/admin/patients':      'nav.patients',
   '/admin/users':         'nav.staff',
   '/admin/departments':   'nav.departments',
   '/admin/audit':         'nav.audit',

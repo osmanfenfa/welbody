@@ -249,7 +249,7 @@ def update_appointment_status(
         )
 
     if payload.status == AppointmentStatus.CANCELLED and not payload.cancellation_reason:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="cancellation_reason is required when cancelling")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="cancellation_reason is required when cancelling")
 
     appt.status = payload.status
     if payload.cancellation_reason:

@@ -18,7 +18,7 @@ from app.schemas.pharmacy import (
     StockUpdateRequest,
 )
 from app.services.audit_service import AuditService
-from app.services import drug_import_service, idempotency
+from app.services import drug_import_service, idempotency, record_service
 from app.services.pharmacy_service import PharmacyService, StockError
 from app.utils.pdf_generator import generate_medication_list_pdf
 
@@ -323,6 +323,12 @@ def dispense_prescription(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Prescription not found") from None
     except StockError as exc:
         raise _stock_error(exc) from None
+    rx = db.query(Prescription).filter(Prescription.prescription_id == prescription_id,
+                                       Prescription.hospital_id == hid).first()
+    if rx is not None:
+        rx.dispensed_by_id = current_user.get("user_id")
+        rx.dispensed_by_name = record_service.staff_name(db, current_user)
+        db.commit()
     AuditService.log_for_user(db, current_user, "PRESCRIPTION_DISPENSED", f"/pharmacy/prescriptions/{prescription_id}/dispense",
                               "POST", f"Dispensed {result['quantity']} of drug {result['drug_id']} for {prescription_id}")
     idempotency.save(db, current_user, idempotency_key, endpoint, 200, result)

@@ -16,7 +16,7 @@ from functools import lru_cache
 from typing import Optional
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
-from sqlalchemy.types import Text, TypeDecorator
+from sqlalchemy.types import LargeBinary, Text, TypeDecorator
 
 from app.core.config import settings
 
@@ -67,3 +67,28 @@ class EncryptedText(TypeDecorator):
 
     def process_result_value(self, value, dialect):
         return decrypt(value)
+
+BYTES_PREFIX = b"enc1:"
+
+
+class EncryptedBytes(TypeDecorator):
+    """A binary column (uploaded files) encrypted at rest."""
+
+    impl = LargeBinary
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return BYTES_PREFIX + _fernet().encrypt(bytes(value))
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        value = bytes(value)
+        if not value.startswith(BYTES_PREFIX):
+            return value
+        try:
+            return _fernet().decrypt(value[len(BYTES_PREFIX):])
+        except InvalidToken:
+            raise DecryptionError("Encrypted file could not be read: check FIELD_ENCRYPTION_KEYS") from None

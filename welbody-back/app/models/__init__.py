@@ -7,6 +7,7 @@ from app.models.appointment import Appointment
 from app.models.audit import AuditLog
 from app.models.break_glass import BreakGlassAccess
 from app.models.care_activity import CareActivity
+from app.models.clinical_record import ClinicalRecord, PatientDocument
 from app.models.consultation import Consultation
 from app.models.drug import Drug
 from app.models.feedback import Feedback
@@ -28,6 +29,8 @@ __all__ = [
     "AuditLog",
     "BreakGlassAccess",
     "CareActivity",
+    "ClinicalRecord",
+    "PatientDocument",
     "Consultation",
     "Department",
     "Drug",

@@ -34,6 +34,7 @@ from app.db.session import SessionLocal  # noqa: E402
 from app.db.tenant import set_tenant  # noqa: E402
 from app.api.fhir import router as fhir_router  # noqa: E402
 from app.api.security import router as security_router  # noqa: E402
+from app.api.records import admin_router as admin_patients_router, router as records_router  # noqa: E402
 from app.services import monitor_service  # noqa: E402
 from app.services.audit_service import AuditService  # noqa: E402
 
@@ -44,7 +45,8 @@ logger = get_logger("welbody")
 PHI_PATH_PREFIXES = (
     "/triage/", "/doctor/", "/nursing/", "/lab-technician/",
     "/pharmacy/patients/", "/pharmacy/prescriptions", "/appointments",
-    "/care-assignments", "/directory/patients", "/fhir/",
+    "/care-assignments", "/directory/patients", "/fhir/", "/records/patients/", "/records/documents/",
+    "/admin/patients",
 )
 
 SECURITY_HEADERS = {
@@ -160,7 +162,7 @@ for router in (
     auth_router, admin_router, appointments_router, departments_router, doctor_router,
     inventory_router, laboratory_router, nursing_router, pharmacy_router, triage_router,
     analytics_router, assignments_router, badges_router, directory_router, feedback_router, lab_catalog_router,
-    fhir_router, security_router,
+    fhir_router, security_router, records_router, admin_patients_router,
 ):
     app.include_router(router)
 

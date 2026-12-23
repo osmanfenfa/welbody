@@ -20,7 +20,8 @@ from app.models.user import User
 from app.schemas.consultation import ConsultationCreateRequest, ConsultationResponse
 from app.schemas.lab import LabRequestBatchCreateRequest, LabRequestCreateRequest, LabRequestResponse, LabResultResponse
 from app.schemas.prescription import PrescriptionCreateRequest, PrescriptionResponse
-from app.services import access_service, assignment_service, monitor_service
+from app.core.clinical_forms import triage_colour
+from app.services import access_service, assignment_service, monitor_service, record_service
 from app.services.audit_service import AuditService
 from app.utils.pdf_generator import generate_patient_report_pdf
 
@@ -102,6 +103,12 @@ def _parse_triage(record: Optional[Triage]) -> Optional[dict]:
             vital_signs = {"value": record.vital_signs}
     return {
         "triage_id": record.triage_id,
+        "encounter_number": record.encounter_number,
+        "status": record.status,
+        "category": record.category,
+        "colour": triage_colour(record.category),
+        "acuity": record.acuity,
+        "tews": record.tews_score,
         "officer_name": record.nurse_name,
         "priority": record.priority,
         "complaints": complaints,
@@ -114,7 +121,7 @@ def _latest_triage(db: Session, patient_id: str) -> Optional[Triage]:
     return (
         db.query(Triage)
         .filter(Triage.patient_id == patient_id)
-        .order_by(Triage.created_at.desc())
+        .order_by(Triage.created_at.desc(), Triage.id.desc())
         .first()
     )
 
@@ -186,9 +193,14 @@ def list_registered_patients(
             {
                 "patient_id": patient.patient_id,
                 "first_name": patient.first_name,
+                "middle_name": patient.middle_name,
                 "last_name": patient.last_name,
                 "date_of_birth": patient.date_of_birth,
-                "gender": patient.gender,
+                "age": patient.age,
+                "age_unit": patient.age_unit,
+                "gender": record_service.display_sex(patient.gender),
+                "hospital_number": patient.hospital_number,
+                "identification_status": patient.identification_status,
                 "phone": patient.phone,
                 "address": patient.address,
                 "notes": patient.notes,
@@ -233,9 +245,14 @@ def get_patient_record(
         "emergency_access_until": grant.expires_at if grant else None,
         "patient_id": patient.patient_id,
         "first_name": patient.first_name,
+        "middle_name": patient.middle_name,
         "last_name": patient.last_name,
         "date_of_birth": patient.date_of_birth,
-        "gender": patient.gender,
+        "age": patient.age,
+        "age_unit": patient.age_unit,
+        "gender": record_service.display_sex(patient.gender),
+        "hospital_number": patient.hospital_number,
+        "identification_status": patient.identification_status,
         "phone": patient.phone,
         "address": patient.address,
         "allergies": patient.allergies,
@@ -276,6 +293,9 @@ def create_consultation(
         observations=payload.observations,
     )
     db.add(consultation)
+    visit = _latest_triage(db, patient_id)
+    if visit is not None:
+        record_service.advance(visit, "Under Consultation")
     db.commit()
     db.refresh(consultation)
     return consultation

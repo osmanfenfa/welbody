@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown, Search, X, FileJson, Siren } from 'lucide-react'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown, Search, X, FileJson, Siren, NotebookPen, Paperclip } from 'lucide-react'
 import {
   getDoctorPatient, listConsultations, listLabRequests, listLabResults, listPrescriptions, listAssignments,
   createConsultation, createLabRequests, createPrescription, getPatientReport, exportFhir,
@@ -17,6 +17,9 @@ import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { Field as FormField, FormActions, FormError, FormGrid, Segmented } from '../../components/form'
 import EmergencyAccess from '../../components/EmergencyAccess'
+import RecordPanel from '../../components/records/RecordPanel'
+import DocumentsPanel from '../../components/records/DocumentsPanel'
+import { TriageChip } from '../../components/records/SectionCard'
 import { useT } from '../../i18n/I18nProvider'
 import { useAuth } from '../../contexts/AuthContext'
 import { fmtDate, fmtDateTime } from '../../utils/dates'
@@ -24,17 +27,20 @@ import { blobErrorMessage, downloadBlob, errorMessage, openBlob } from '../../ut
 
 const ALL_TABS = {
   overview:      { label: 'Overview',      icon: Activity },
+  record:        { label: 'Record',        icon: NotebookPen },
   consultations: { label: 'Consultations', icon: FileText },
   lab:           { label: 'Lab',           icon: FlaskConical },
   prescriptions: { label: 'Prescriptions', icon: Pill },
   assignments:   { label: 'Care team',     icon: ClipboardList },
+  documents:     { label: 'Documents',     icon: Paperclip },
 }
 
 // What each role may see. The server enforces the same rules; this only hides
-// tabs that would answer 403. Triage sees the triage record only.
+// tabs that would answer 403. Triage works in the record (registration, triage, follow-up).
 function tabsFor(role) {
-  if (role === 'DOCTOR' || role === 'ATTENDING_DOCTOR') return ['overview', 'consultations', 'lab', 'prescriptions', 'assignments']
+  if (role === 'DOCTOR' || role === 'ATTENDING_DOCTOR') return ['overview', 'record', 'consultations', 'lab', 'prescriptions', 'assignments', 'documents']
   if (role === 'NURSE' || role === 'SURGEON') return ['overview', 'consultations', 'lab', 'assignments']
+  if (role === 'TRIAGE') return ['record', 'overview', 'documents']
   return ['overview']
 }
 
@@ -222,11 +228,13 @@ export default function PatientDetail() {
   const role = user?.role
   const isCareStaff = role === 'NURSE' || role === 'SURGEON'
   const tabs = tabsFor(role)
+  const [params, setParams] = useSearchParams()
 
   const [record, setRecord] = useState(null) // nurse/surgeon: the whole assigned-patient payload
   const [patient, setPatient] = useState(null)
   const [triage, setTriage] = useState(null)
-  const [tab, setTab] = useState('overview')
+  const [tab, setTabState] = useState(() => (tabs.includes(params.get('tab')) ? params.get('tab') : tabs[0]))
+  const setTab = (t) => { setTabState(t); setParams(t === tabs[0] ? {} : { tab: t }, { replace: true }) }
   const [data, setData] = useState({})
   const [loading, setLoading] = useState(true)
   const [tabLoading, setTabLoading] = useState(false)
@@ -259,7 +267,7 @@ export default function PatientDetail() {
   }, [id, role, isCareStaff, version])
 
   const loadTab = useCallback(async (t, force = false) => {
-    if (t === 'overview' || isCareStaff) return // care staff data came with the record
+    if (['overview', 'record', 'documents'].includes(t) || isCareStaff) return // loaded by their own panels
     if (data[t] && !force) return
     setTabLoading(true)
     try {
@@ -343,10 +351,16 @@ export default function PatientDetail() {
                 <UserRound className="h-7 w-7 text-primary-600" />
               </div>
               <div className="flex-1 min-w-0">
-                <h2 className="text-lg font-bold text-slate-900">{patient.first_name} {patient.last_name}</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-bold text-slate-900">{[patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ')}</h2>
+                  <TriageChip category={triage?.category} colour={triage?.colour} />
+                  {triage?.status && <span className="text-xs text-slate-500">{triage.status}</span>}
+                </div>
                 <div className="flex flex-wrap gap-3 mt-1 text-sm text-slate-500">
                   <span className="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded">{patient.patient_id}</span>
+                  {patient.hospital_number && <span className="font-mono text-xs">{patient.hospital_number}</span>}
                   {patient.gender && <span className="capitalize">{patient.gender}</span>}
+                  {patient.age != null && !patient.date_of_birth && <span>{patient.age} {(patient.age_unit || 'years').toLowerCase()}</span>}
                   {patient.date_of_birth && <span>DOB: {patient.date_of_birth}</span>}
                   {patient.phone && <span>{patient.phone}</span>}
                 </div>
@@ -399,6 +413,8 @@ export default function PatientDetail() {
       {tabLoading ? <PageLoader /> : (
         <div className="card overflow-hidden">
           {tab === 'overview' && <TabOverview patient={patient} triage={triage} />}
+          {tab === 'record' && <div className="bg-slate-50 p-4 sm:p-5"><RecordPanel patientId={id} onChanged={() => setVersion(v => v + 1)} /></div>}
+          {tab === 'documents' && <div className="bg-slate-50 p-4 sm:p-5"><DocumentsPanel patientId={id} canUpload={can('record.document.manage')} encounterId={triage?.triage_id} /></div>}
           {tab === 'consultations' && <TabConsultations items={tabData.consultations || []} />}
           {tab === 'lab' && <TabLab requests={tabData.lab?.requests || []} results={tabData.lab?.results || []} />}
           {tab === 'prescriptions' && <TabPrescriptions items={tabData.prescriptions || []} />}

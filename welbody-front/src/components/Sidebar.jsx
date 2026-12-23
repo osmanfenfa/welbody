@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Building2, ClipboardList, Stethoscope,
   FlaskConical, Pill, Calendar, Activity, FileText, X, ShieldCheck,
-  BarChart3, Download, IdCard, MessageSquare, TestTubes, ShieldAlert
+  BarChart3, Download, IdCard, MessageSquare, TestTubes, ShieldAlert, UserRound
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import Logo from './Logo'
@@ -12,6 +12,7 @@ const navByRole = {
   ADMIN: [
     { to: '/dashboard',    icon: LayoutDashboard, label: 'nav.dashboard' },
     { to: '/admin/analytics', icon: BarChart3,     label: 'nav.analytics' },
+    { to: '/admin/patients', icon: UserRound,      label: 'nav.patients' },
     { to: '/admin/users',  icon: Users,            label: 'nav.staff' },
     { to: '/admin/id-cards', icon: IdCard,         label: 'nav.idCards' },
     { to: '/admin/departments', icon: Building2,   label: 'nav.departments' },

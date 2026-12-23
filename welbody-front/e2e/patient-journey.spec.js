@@ -28,6 +28,7 @@ async function setUpHospital() {
   })
   expect(drug.status(), await drug.text()).toBe(201)
   await api.dispose()
+  staff.ADMIN = `admin_${tag}`
   return staff
 }
 
@@ -46,19 +47,43 @@ test('a patient goes from registration to the pharmacy', async ({ browser }) => 
   const staff = await setUpHospital()
   let patientId
 
-  await test.step('triage registers and triages the patient', async () => {
+  await test.step('triage registers the patient emergency-first, then completes the record', async () => {
     const { page, context } = await signIn(browser, staff.TRIAGE)
     await page.goto('/patients/register')
     await page.getByLabel('First name').fill('Aminata')
     await page.getByLabel('Last name').fill('Kamara')
-    await page.getByRole('button', { name: 'Next' }).click()
-    await page.getByRole('button', { name: 'Urgent' }).click()
-    await page.getByLabel('Chief complaint').fill('Fever for three days')
-    await page.getByLabel('Temperature').fill('38.9')
-    await page.getByRole('button', { name: 'Register', exact: true }).click()
+    await page.getByRole('button', { name: 'Female', exact: true }).click()
+    await page.getByLabel('Age', { exact: true }).fill('34')
+    await page.getByLabel('Presenting complaint').fill('Fever for three days')
+    await page.getByLabel('Temp').fill('38.9')
+    await page.getByLabel('Pulse').fill('112')
+    await page.getByLabel('Resp. rate').fill('22')
+    // TEWS 6 (temperature 2, pulse 2, respiratory rate 2): SATS suggests orange.
+    await expect(page.getByText('SATS suggests')).toBeVisible()
+    await expect(page.getByRole('radio', { name: /Orange/ })).toHaveAttribute('aria-checked', 'true')
+    await page.getByRole('button', { name: 'Register and send to queue' }).click()
     await expect(page.getByRole('heading', { name: 'Patient registered' })).toBeVisible()
+    await expect(page.getByText('Orange · Very Urgent')).toBeVisible()
     patientId = (await page.locator('p.font-mono').innerText()).trim()
     expect(patientId).not.toBe('')
+
+    await page.getByRole('button', { name: 'Complete the record' }).click()
+    await expect(page).toHaveURL(new RegExp(`/patients/${patientId}\\?tab=record`))
+    const allergies = page.locator('section', { has: page.getByRole('heading', { name: 'Allergies', exact: true }) })
+    await allergies.getByRole('button', { name: 'Add' }).click()
+    const add = page.getByRole('dialog', { name: 'Add to allergies' })
+    await add.getByLabel('Allergen').fill('Penicillin')
+    await add.getByLabel('Severity').selectOption('Severe')
+    await add.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(add).toBeHidden()
+    await expect(page.getByText('Penicillin').first()).toBeVisible()
+
+    const kin = page.locator('section', { has: page.getByRole('heading', { name: 'Next of kin and emergency contact' }) })
+    await kin.getByRole('button', { name: 'Record', exact: true }).click()
+    await kin.getByLabel('Next of kin name').fill('Fatmata Kamara')
+    await kin.getByLabel('Relationship').selectOption('Sister')
+    await kin.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(kin.getByText('Fatmata Kamara')).toBeVisible()
     await context.close()
   })
 
@@ -66,6 +91,7 @@ test('a patient goes from registration to the pharmacy', async ({ browser }) => 
     const { page, context } = await signIn(browser, staff.DOCTOR)
     await page.goto(`/patients/${patientId}`)
     await expect(page.getByText('Aminata').first()).toBeVisible()
+    await expect(page.getByText('Allergies: Penicillin (Severe)')).toBeVisible()
 
     await page.getByRole('button', { name: 'Consultations' }).click()
     await page.getByRole('button', { name: 'Add Consultation' }).click()
@@ -121,6 +147,17 @@ test('a patient goes from registration to the pharmacy', async ({ browser }) => 
     await page.goto('/pharmacy')
     await page.getByRole('button', { name: 'Dispense', exact: true }).first().click()
     await expect(page.getByText(/Dispensed 21 × Amoxicillin to Aminata/)).toBeVisible()
+    await context.close()
+  })
+
+  await test.step('the admin sees everyone who worked on the patient, without clinical notes', async () => {
+    const { page, context } = await signIn(browser, staff.ADMIN)
+    await page.goto(`/admin/patients/${patientId}`)
+    const involved = page.locator('section', { has: page.getByRole('heading', { name: /Staff involved/ }) })
+    for (const action of ['Registered the patient', 'Consultation', 'Performed a lab test', 'Dispensed medication']) {
+      await expect(involved.getByText(action).first()).toBeVisible()
+    }
+    await expect(page.getByText('Malaria, uncomplicated')).toHaveCount(0)
     await context.close()
   })
 })

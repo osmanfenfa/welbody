@@ -16,7 +16,16 @@ class Triage(Base):
     priority = Column(String(50), nullable=True)
     vital_signs = Column(EncryptedText, nullable=True)
     assessment_notes = Column(EncryptedText, nullable=True)
+    # The visit (encounter) this triage opened. Details live in clinical_records.
+    encounter_number = Column(String(50), nullable=True, index=True)
+    status = Column(String(40), nullable=True, index=True)
+    category = Column(String(20), nullable=True)   # Emergency / Very Urgent / Urgent / Non-Urgent
+    acuity = Column(Integer, nullable=True)        # 1 (red) .. 4 (green)
+    tews_score = Column(Integer, nullable=True)
+    arrival_type = Column(String(40), nullable=True)
+    disposition = Column(String(60), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True)
 
     patient = relationship("Patient", back_populates="triages")
     nurse = relationship("User", foreign_keys=[nurse_id])
