@@ -232,10 +232,13 @@ def test_section_permissions(client, ward):
                       json={"category": "Urgent"}).status_code == 403
     assert client.put(f"/records/patients/{pid}/sections/identification", headers=ward["doctor"],
                       json={"first_name": "X"}).status_code == 403
-    # Attending doctors read only.
+    # Attending doctors work as doctors: they keep the care sections up to date, but like
+    # the doctor they do not change the registration or triage sections.
     assert client.get(f"/records/patients/{pid}", headers=ward["attending"]).status_code == 200
     assert client.post(f"/records/patients/{pid}/sections/allergies/items", headers=ward["attending"],
-                       json={"allergen": "x"}).status_code == 403
+                       json={"allergen": "x"}).status_code == 201
+    assert client.put(f"/records/patients/{pid}/sections/identification", headers=ward["attending"],
+                      json={"first_name": "X"}).status_code == 403
     # Pharmacists have no access to the record.
     assert client.get(f"/records/patients/{pid}", headers=ward["pharmacist"]).status_code == 403
 

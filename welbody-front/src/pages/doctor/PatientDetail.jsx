@@ -328,7 +328,8 @@ export default function PatientDetail() {
   if (denied) return <EmergencyAccess denied={denied} onGranted={() => { setLoading(true); setVersion(v => v + 1) }} />
   if (!patient) return <div className="text-center text-slate-500 py-16">Patient not found, or you do not have access to this patient.</div>
 
-  const isDoctor = role === 'DOCTOR'
+  // Doctors and attending doctors: the buttons follow what the role may do.
+  const isDoctor = role === 'DOCTOR' || role === 'ATTENDING_DOCTOR'
   const tabData = isCareStaff ? {
     consultations: record?.consultations || [],
     lab: { requests: [], results: record?.lab_results || [] },
@@ -413,9 +414,9 @@ export default function PatientDetail() {
       {/* Tab actions */}
       {isDoctor && tab !== 'overview' && (
         <div className="flex justify-end mb-4">
-          {tab === 'consultations' && <button onClick={() => openModal('consultation')} className="btn-primary"><Plus className="h-4 w-4" /> Add Consultation</button>}
-          {tab === 'lab' && <button onClick={() => openModal('lab')} className="btn-primary"><Plus className="h-4 w-4" /> Request tests</button>}
-          {tab === 'prescriptions' && <button onClick={() => openModal('prescription')} className="btn-primary"><Plus className="h-4 w-4" /> Add Prescription</button>}
+          {tab === 'consultations' && can('consultation.create') && <button onClick={() => openModal('consultation')} className="btn-primary"><Plus className="h-4 w-4" /> Add Consultation</button>}
+          {tab === 'lab' && can('lab.request.create') && <button onClick={() => openModal('lab')} className="btn-primary"><Plus className="h-4 w-4" /> Request tests</button>}
+          {tab === 'prescriptions' && can('prescription.create') && <button onClick={() => openModal('prescription')} className="btn-primary"><Plus className="h-4 w-4" /> Add Prescription</button>}
           {tab === 'assignments' && can('assignment.create') && <button onClick={() => openModal('assign')} className="btn-primary"><Plus className="h-4 w-4" /> Assign Nurse / Surgeon</button>}
         </div>
       )}

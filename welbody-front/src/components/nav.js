@@ -48,7 +48,7 @@ export const ITEMS = {
 const TABS = {
   ADMIN: [['dashboard', 'nav.home'], ['staff', 'nav.staffShort'], ['rota', 'nav.rota'], ['wards', 'nav.wards']],
   DOCTOR: [['patients', 'nav.myPatients'], ['results', 'nav.results'], ['wards', 'nav.wards'], ['tasks', 'nav.tasks']],
-  ATTENDING_DOCTOR: [['patients', 'nav.myPatients'], ['results', 'nav.results'], ['handover', 'nav.handover'], ['tasks', 'nav.tasks']],
+  ATTENDING_DOCTOR: [['patients', 'nav.myPatients'], ['results', 'nav.results'], ['wards', 'nav.wards'], ['tasks', 'nav.tasks']],
   NURSE: [['assignments', 'nav.myPatients'], ['wards', 'nav.wards'], ['handover', 'nav.handover'], ['tasks', 'nav.tasks']],
   SURGEON: [['assignments', 'nav.myPatients'], ['wards', 'nav.wards'], ['handover', 'nav.handover'], ['tasks', 'nav.tasks']],
   TRIAGE: [['register', 'nav.registerShort'], ['queue', 'nav.queue'], ['wards', 'nav.wards'], ['tasks', 'nav.tasks']],

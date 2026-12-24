@@ -116,3 +116,31 @@ def test_every_role_permission_is_used_by_some_endpoint(app):
     declared = {p for perms in ROLE_PERMISSIONS.values() for p in perms}
     assert declared - used == set(), f"declared but never enforced: {declared - used}"
     assert used - declared == set(), f"enforced but granted to no role: {used - declared}"
+
+
+def test_attending_doctor_works_as_a_doctor_but_does_not_assign(client, hospital_a, ward):
+    pid = ward["patient_id"]
+    attending = hospital_a.staff_headers("ATTENDING_DOCTOR")
+    nurse = hospital_a.add_staff("NURSE")
+    # Clinical work, as the doctor does it.
+    assert client.get("/triage/patients", headers=attending).status_code == 200
+    assert client.get(f"/doctor/patients/{pid}", headers=attending).status_code == 200
+    assert client.post(f"/doctor/patients/{pid}/consultations", headers=attending,
+                       json={"diagnosis": "malaria"}).status_code == 201
+    assert _prescribe(client, ward, attending).status_code == 201
+    assert client.get("/doctor/lab-results", headers=attending).status_code == 200
+    assert client.get("/wards/board", headers=attending).status_code == 200
+    # Reminders for themselves only.
+    assert client.post("/tasks", headers=attending, json={"title": "Reassess", "due_in_minutes": 30}).status_code == 201
+    r = client.post("/tasks", headers=attending, json={"title": "Check BP", "assignee_id": nurse["user_id"]})
+    assert r.status_code == 403 and r.json()["detail"] == "You can set tasks for yourself only"
+    assert client.get("/tasks/assignees", headers=attending).status_code == 403
+    # No handing out of work.
+    assert client.post(f"/doctor/patients/{pid}/assignments", headers=attending, json={
+        "staff_id": nurse["user_id"], "staff_role": "NURSE", "task_description": "Observe"}).status_code == 403
+    assert client.get("/workload", headers=attending).status_code == 403
+    # The doctor keeps all of it.
+    doctor = ward["doctor"]
+    assert client.get("/tasks/assignees", headers=doctor).status_code == 200
+    assert client.post("/tasks", headers=doctor, json={"title": "Check BP", "assignee_id": nurse["user_id"]}).status_code == 201
+    assert client.get("/workload", headers=doctor).status_code == 200

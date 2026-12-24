@@ -134,7 +134,7 @@ def list_appointments(
 
     # Doctors see only their own appointments
     role = current_user.get("role", "")
-    if role == "DOCTOR":
+    if role in ("DOCTOR", "ATTENDING_DOCTOR"):
         query = query.filter(Appointment.doctor_id == current_user.get("user_id"))
 
     total = query.count()
@@ -163,7 +163,7 @@ def list_today_appointments(
     )
 
     role = current_user.get("role", "")
-    if role == "DOCTOR":
+    if role in ("DOCTOR", "ATTENDING_DOCTOR"):
         query = query.filter(Appointment.doctor_id == current_user.get("user_id"))
     elif doctor_id:
         query = query.filter(Appointment.doctor_id == doctor_id)

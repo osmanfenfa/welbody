@@ -61,6 +61,7 @@ export const acknowledgeHandover = (id) => client.post(`/handover/${id}/acknowle
 // Tasks and notifications
 export const getTasks = (scope = 'mine') => client.get('/tasks', { params: { scope } })
 export const addTask = (d) => client.post('/tasks', d)
+export const taskAssignees = () => client.get('/tasks/assignees')
 export const taskDone = (id) => client.post(`/tasks/${id}/done`)
 export const taskCancel = (id) => client.post(`/tasks/${id}/cancel`)
 export const getNotifications = (params) => client.get('/notifications', { params })

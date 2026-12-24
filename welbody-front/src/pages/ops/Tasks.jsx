@@ -3,8 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Check, Clock, ListTodo, Plus, X } from 'lucide-react'
-import { addTask, getTasks, taskCancel, taskDone } from '../../api/ops'
-import { listStaff } from '../../api/directory'
+import { addTask, getTasks, taskCancel, taskDone, taskAssignees } from '../../api/ops'
 import { FormError } from '../../components/form'
 import { LoadError, MyPatientSelect, Pill, SectionTitle, Tabs } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
@@ -23,16 +22,19 @@ function dueText(t) {
 }
 
 function NewTask({ onDone, presetPatient }) {
-  const { user } = useAuth()
+  const { can } = useAuth()
+  const canAssign = can('task.assign')
   const [form, setForm] = useState({ title: '', minutes: 30, assignee_id: '', patient_id: presetPatient || '', aboutPatient: !!presetPatient })
   const [staff, setStaff] = useState([])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  // Only roles that may give work to colleagues get the "For" list.
   useEffect(() => {
+    if (!canAssign) return undefined
     let live = true
-    listStaff().then(r => { if (live) setStaff((r.data.staff || []).filter(s => s.user_id !== user?.user_id && s.role !== 'ADMIN')) }).catch(() => {})
+    taskAssignees().then(r => { if (live) setStaff(r.data.staff || []) }).catch(() => {})
     return () => { live = false }
-  }, [user?.user_id])
+  }, [canAssign])
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   const submit = async (e) => {
@@ -72,13 +74,13 @@ function NewTask({ onDone, presetPatient }) {
           ))}
         </div>
       </div>
-      <div>
+      {canAssign && <div>
         <label className="label" htmlFor="task-who">For</label>
         <select id="task-who" className="input" value={form.assignee_id} onChange={e => set('assignee_id', e.target.value)}>
           <option value="">Me</option>
           {staff.map(s => <option key={s.user_id} value={s.user_id}>{s.name} · {s.role.replace('_', ' ').toLowerCase()}</option>)}
         </select>
-      </div>
+      </div>}
       <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-700">
         <input type="checkbox" checked={form.aboutPatient} onChange={e => set('aboutPatient', e.target.checked)} /> About a patient
       </label>

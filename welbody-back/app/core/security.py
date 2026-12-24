@@ -33,6 +33,8 @@ _EVERYONE = [
     # Hospital operations (app/api/operations): the rota, announcements, my notifications and
     # tasks, and reporting an equipment fault from the ward.
     "rota.read", "announcement.read", "notification.read", "task.manage", "equipment.read", "equipment.report",
+    # Giving a task to a colleague (not only to yourself).
+    "task.assign",
 ]
 # Every clinical and support account (not ADMIN): they send complaints/suggestions to the admin,
 # clock in and out, ask for shift swaps and leave, and see their own licences and training.
@@ -112,22 +114,38 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "freecare.read",
         *_EVERY_STAFF_MEMBER,
     ],
+    # Works as a doctor (sees, consults, orders tests, prescribes, admits), but does not
+    # hand out work: no nurse/surgeon care assignments, no tasks for colleagues, no
+    # staff workload view.
     "ATTENDING_DOCTOR": [
-        "patient.read",
-        "record.read",
-        "report.generate",
-        "lab.catalog.read",
-        "consultation.read",
-        "lab.request.read",
-        "lab.result.read",
-        "assignment.read",
-        "prescription.read",
-        # operations
-        "ward.read",
-        "bed.discharge",
-        "handover.read",
-        "freecare.read",
-        *_EVERY_STAFF_MEMBER,
+        p for p in [
+            "patient.read",
+            "record.read",
+            "record.care.edit",
+            "record.document.manage",
+            "fhir.export",
+            "patient.lookup",
+            "report.generate",
+            "formulary.read",
+            "lab.catalog.read",
+            "consultation.create",
+            "consultation.read",
+            "lab.request.create",
+            "lab.request.read",
+            "lab.result.read",
+            "assignment.read",
+            "prescription.create",
+            "prescription.read",
+            "appointment.manage",
+            # operations
+            "ward.read",
+            "bed.assign",
+            "bed.discharge",
+            "handover.read",
+            "handover.write",
+            "freecare.read",
+            *_EVERY_STAFF_MEMBER,
+        ] if p != "task.assign"
     ],
     "NURSE": [
         "assignment.read.own",

@@ -183,6 +183,7 @@ function TodayAppointments({ appts }) {
 const dashboardByRole = {
   ADMIN: AdminDashboard,
   DOCTOR: DoctorDashboard,
+  ATTENDING_DOCTOR: DoctorDashboard,
   LAB_TECHNICIAN: LabDashboard,
   NURSE: NurseDashboard,
   SURGEON: NurseDashboard,

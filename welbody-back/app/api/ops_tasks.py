@@ -7,8 +7,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_db, get_hospital_id, require_permission
+from app.core.security import has_permissions
 from app.models.operations import Notification, Task
 from app.models.patient import Patient
+from app.models.user import User
 from app.services import notification_service
 from app.services.ops_common import (can_see_patient, display_name, me, new_id, patient_label, require_patient,
                                      staff_member, utcnow)
@@ -56,10 +58,23 @@ def my_tasks(scope: Literal["mine", "created"] = "mine", db: Session = Depends(g
     return {"open": _with_patients(db, current_user, open_), "recent": _with_patients(db, current_user, recent)}
 
 
+@router.get("/tasks/assignees")
+def assignees(db: Session = Depends(get_db), current_user: dict = Depends(require_permission("task.assign")),
+              hospital_id: str = Depends(get_hospital_id)):
+    """Colleagues a task can be given to (active staff, not admins, not yourself)."""
+    people = db.query(User).filter(User.hospital_id == hospital_id, User.is_active.is_(True),
+                                   User.role != "ADMIN", User.user_id != current_user["user_id"]) \
+        .order_by(User.full_name, User.username).limit(500).all()
+    return {"staff": [{"user_id": u.user_id, "name": display_name(u), "role": u.role} for u in people]}
+
+
 @router.post("/tasks", status_code=status.HTTP_201_CREATED)
 def add_task(payload: TaskIn, db: Session = Depends(get_db),
              current_user: dict = Depends(require_permission("task.manage")), hospital_id: str = Depends(get_hospital_id)):
     author = me(db, current_user)
+    if payload.assignee_id and payload.assignee_id != author.user_id \
+            and not has_permissions(current_user.get("role"), "task.assign"):
+        raise HTTPException(status_code=403, detail="You can set tasks for yourself only")
     assignee = staff_member(db, hospital_id, payload.assignee_id) if payload.assignee_id else author
     patient = require_patient(db, current_user, hospital_id, payload.patient_id) if payload.patient_id else None
     if payload.due_at is not None:
