@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, field_validator
@@ -417,6 +417,43 @@ def list_patient_lab_requests(
         .order_by(LabRequest.requested_date.desc())
         .all()
     )
+
+@router.get("/lab-results")
+def my_lab_results(
+    days: int = Query(14, ge=1, le=90),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("lab.result.read")),
+    hospital_id: str = Depends(get_hospital_id),
+):
+    """The doctor's "Results" tab: tests they asked for (or for their own patients), newest
+    first, with what is still waiting; abnormal and critical results are flagged."""
+    uid = current_user["user_id"]
+    since = datetime.utcnow() - timedelta(days=days)
+    own = db.query(Patient.patient_id).filter(Patient.hospital_id == hospital_id, Patient.primary_doctor_id == uid)
+    requests = (
+        db.query(LabRequest)
+        .filter(LabRequest.hospital_id == hospital_id, LabRequest.requested_date >= since,
+                or_(LabRequest.doctor_id == uid, LabRequest.patient_id.in_(own)))
+        .order_by(LabRequest.requested_date.desc()).limit(300).all()
+    )
+    people = {p.patient_id: p for p in db.query(Patient).filter(
+        Patient.patient_id.in_({r.patient_id for r in requests}))} if requests else {}
+    rows = []
+    for r in requests:
+        res, p = r.result, people.get(r.patient_id)
+        status_value = r.status.value if hasattr(r.status, "value") else str(r.status or "")
+        rows.append({
+            "request_id": r.request_id, "patient_id": r.patient_id,
+            "patient_name": " ".join(filter(None, [p.first_name, p.last_name])) if p else r.patient_id,
+            "test_type": r.test_type, "status": status_value, "requested_date": r.requested_date,
+            "result_date": res.result_date if res else None, "result": res.result_data if res else None,
+            "unit": res.result_unit if res else None, "abnormal_flag": res.abnormal_flag if res else None,
+            "technician_name": res.technician_name if res else None,
+        })
+    rows.sort(key=lambda x: (x["result_date"] is None, -(x["result_date"] or x["requested_date"]).timestamp()))
+    return {"results": rows, "waiting": sum(1 for x in rows if x["result_date"] is None),
+            "abnormal": sum(1 for x in rows if (x["abnormal_flag"] or "").lower() in ("abnormal", "critical"))}
+
 
 @router.get("/patients/{patient_id}/lab-results", response_model=List[LabResultResponse])
 def list_lab_results(

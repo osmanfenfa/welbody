@@ -104,6 +104,13 @@ class Settings:
         if self.DOCTOR_ACCESS_SCOPE not in {"care_team", "hospital"}:
             raise ConfigError("DOCTOR_ACCESS_SCOPE must be care_team or hospital")
         self.BREAK_GLASS_HOURS: int = int(os.getenv("BREAK_GLASS_HOURS", "4"))
+        # The hospital's clock relative to UTC, in minutes (Sierra Leone: 0). Shift times are
+        # local; clock-in is allowed from an hour before a shift starts until it ends.
+        self.LOCAL_UTC_OFFSET_MINUTES: int = int(os.getenv("LOCAL_UTC_OFFSET_MINUTES", "0"))
+        # "Patient waiting over 2 hours" goes to the triage lead after this many minutes.
+        self.WAIT_ALERT_MINUTES: int = int(os.getenv("WAIT_ALERT_MINUTES", "120"))
+        # Licences and training expiring within this many days raise an alert.
+        self.CREDENTIAL_ALERT_DAYS: int = int(os.getenv("CREDENTIAL_ALERT_DAYS", "60"))
 
         # Monitoring: alert when these are exceeded (counted per window).
         self.ALERT_FAILED_LOGINS: int = int(os.getenv("ALERT_FAILED_LOGINS", "20"))  # per hospital or IP / 15 min

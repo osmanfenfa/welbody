@@ -15,6 +15,7 @@ class DrugCreate(BaseModel):
     batch_number: Optional[str] = None
     expiration_date: Optional[str] = None
     supplier: Optional[str] = None
+    unit_cost: Optional[float] = Field(default=None, ge=0)  # for free-care claims
     location: Optional[str] = None
     notes: Optional[str] = None
 
@@ -30,6 +31,7 @@ class DrugUpdate(BaseModel):
     batch_number: Optional[str] = None
     expiration_date: Optional[str] = None
     supplier: Optional[str] = None
+    unit_cost: Optional[float] = Field(default=None, ge=0)  # for free-care claims
     location: Optional[str] = None
     notes: Optional[str] = None
     is_available: Optional[bool] = None
@@ -54,6 +56,7 @@ class DrugResponse(BaseModel):
     batch_number: Optional[str]
     expiration_date: Optional[str]
     supplier: Optional[str]
+    unit_cost: Optional[float] = None
     location: Optional[str]
     notes: Optional[str]
     is_available: bool

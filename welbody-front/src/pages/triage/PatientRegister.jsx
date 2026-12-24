@@ -302,17 +302,17 @@ export default function PatientRegister() {
         </div>
         <fieldset>
           <legend className="label flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />Danger signs</legend>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+          <div className="grid grid-cols-1 gap-1.5 min-[400px]:grid-cols-2 sm:grid-cols-5">
             {DANGER_SIGNS.map(([key, label]) => (
-              <label key={key} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${signs[key] ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}>
-                <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-red-600" checked={!!signs[key]}
+              <label key={key} className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-sm font-medium transition sm:text-xs ${signs[key] ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                <input type="checkbox" className="h-5 w-5 rounded border-slate-300 text-red-600 lg:h-4 lg:w-4" checked={!!signs[key]}
                   onChange={() => setSigns(s => ({ ...s, [key]: !s[key] }))} />
                 {label}
               </label>
             ))}
           </div>
         </fieldset>
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <NumberField id="t" label="Temp" unit="°C" step="0.1" value={vitals.temperature} onChange={setVital('temperature')} onBlur={leave('temperature')} problem={problems.temperature} showText={tried} />
           <NumberField id="sbp" label="Systolic" unit="mmHg" value={vitals.systolic} onChange={setVital('systolic')} onBlur={leave('systolic')} problem={problems.systolic} showText={tried} />
           <NumberField id="dbp" label="Diastolic" unit="mmHg" value={vitals.diastolic} onChange={setVital('diastolic')} onBlur={leave('diastolic')} problem={problems.diastolic} showText={tried} />

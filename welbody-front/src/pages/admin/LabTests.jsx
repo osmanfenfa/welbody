@@ -89,7 +89,7 @@ export default function LabTests() {
               <datalist id="lab-categories">{catalog.categories.map(c => <option key={c} value={c} />)}</datalist>
             </Field>
             <Field label="Specimen"><input className="input" value={f.specimen} onChange={setField('specimen')} /></Field>
-            <Field label="Turnaround (h)"><input className="input" type="number" min="0" value={f.turnaround_hours} onChange={setField('turnaround_hours')} /></Field>
+            <Field label="Turnaround (h)"><input className="input" type="number" inputMode="numeric" min="0" value={f.turnaround_hours} onChange={setField('turnaround_hours')} /></Field>
             <Field label="Unit"><input className="input" value={f.unit} onChange={setField('unit')} /></Field>
             <Field label="Reference range" span={2}><input className="input" value={f.reference_range} onChange={setField('reference_range')} /></Field>
           </FormGrid>

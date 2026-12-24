@@ -76,6 +76,8 @@ class Prescription(Base):
     dispensed_date = Column(DateTime, nullable=True)
     dispensed_by_id = Column(String(50), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True)
     dispensed_by_name = Column(String(200), nullable=True)
+    dispensed_quantity = Column(Integer, nullable=True)
+    dispensed_drug_id = Column(String(50), nullable=True, index=True)
     expiry_date = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)

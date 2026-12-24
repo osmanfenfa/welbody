@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown, Search, X, FileJson, Siren, NotebookPen, Paperclip } from 'lucide-react'
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown, Search, X, FileJson, Siren, NotebookPen, Paperclip, AlarmClock, ArrowRightLeft } from 'lucide-react'
 import {
   getDoctorPatient, listConsultations, listLabRequests, listLabResults, listPrescriptions, listAssignments,
   createConsultation, createLabRequests, createPrescription, getPatientReport, exportFhir,
@@ -19,6 +19,7 @@ import { Field as FormField, FormActions, FormError, FormGrid, Segmented } from 
 import EmergencyAccess from '../../components/EmergencyAccess'
 import RecordPanel from '../../components/records/RecordPanel'
 import DocumentsPanel from '../../components/records/DocumentsPanel'
+import FreeCarePanel from '../../components/FreeCarePanel'
 import { TriageChip } from '../../components/records/SectionCard'
 import { useT } from '../../i18n/I18nProvider'
 import { useAuth } from '../../contexts/AuthContext'
@@ -209,7 +210,7 @@ function PrescriptionForm({ onSave, onCancel, saving, error }) {
           <select className="input" value={f.frequency} onChange={set('frequency')}>{FREQUENCIES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}</select>
         </FormField>
         <FormField label="Duration"><input className="input" value={f.duration} onChange={set('duration')} placeholder="7 days" /></FormField>
-        <FormField label="Quantity"><input className="input" type="number" min="1" value={f.total_quantity} onChange={set('total_quantity')} placeholder="21" /></FormField>
+        <FormField label="Quantity"><input className="input" type="number" inputMode="numeric" min="1" value={f.total_quantity} onChange={set('total_quantity')} placeholder="21" /></FormField>
         <FormField label="Indication"><input className="input" value={f.clinical_indication} onChange={set('clinical_indication')} /></FormField>
         <FormField label="Instructions" full><input className="input" value={f.special_instructions} onChange={set('special_instructions')} placeholder="e.g. after meals" /></FormField>
       </FormGrid>
@@ -367,7 +368,17 @@ export default function PatientDetail() {
                 {patient.allergies && <p className="mt-1 text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded inline-block">⚠ Allergies: {patient.allergies}</p>}
               </div>
             </div>
-            <div className="flex gap-2 shrink-0">
+            <div className="flex flex-wrap gap-2 shrink-0">
+              {can('task.manage') && (
+                <Link to={`/tasks?patient=${encodeURIComponent(id)}`} className="btn-secondary" title="Set a reminder, e.g. reassess in 30 minutes">
+                  <AlarmClock className="h-4 w-4" aria-hidden="true" />Reminder
+                </Link>
+              )}
+              {can('handover.write') && (
+                <Link to={`/handover?patient=${encodeURIComponent(id)}`} className="btn-secondary">
+                  <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />Handover
+                </Link>
+              )}
               {can('patient.card.print') && (
                 <button onClick={() => pdf('card')} disabled={busy === 'card'} className="btn-secondary"><Printer className="h-4 w-4" />{busy === 'card' ? 'Preparing…' : 'Print ID card'}</button>
               )}
@@ -413,6 +424,9 @@ export default function PatientDetail() {
       {tabLoading ? <PageLoader /> : (
         <div className="card overflow-hidden">
           {tab === 'overview' && <TabOverview patient={patient} triage={triage} />}
+          {tab === 'overview' && can('freecare.read') && (
+            <div className="border-t border-slate-100 p-4 sm:p-5"><h3 className="mb-2 text-sm font-semibold text-slate-900">Free Health Care</h3><FreeCarePanel patientId={id} compact={!can('freecare.enrol')} /></div>
+          )}
           {tab === 'record' && <div className="bg-slate-50 p-4 sm:p-5"><RecordPanel patientId={id} onChanged={() => setVersion(v => v + 1)} /></div>}
           {tab === 'documents' && <div className="bg-slate-50 p-4 sm:p-5"><DocumentsPanel patientId={id} canUpload={can('record.document.manage')} encounterId={triage?.triage_id} /></div>}
           {tab === 'consultations' && <TabConsultations items={tabData.consultations || []} />}

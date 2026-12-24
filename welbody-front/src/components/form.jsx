@@ -19,6 +19,9 @@ function linkField(children, id, hintId, required) {
     htmlFor: fieldId,
     children: cloneElement(only, {
       id: fieldId,
+      // Phones show the number keypad for number fields.
+      ...(only.type === 'input' && only.props.type === 'number' && !only.props.inputMode
+        ? { inputMode: /any|\./.test(String(only.props.step ?? '')) ? 'decimal' : 'numeric' } : {}),
       'aria-describedby': only.props['aria-describedby'] || hintId,
       'aria-required': only.props['aria-required'] ?? (required || undefined),
     }),

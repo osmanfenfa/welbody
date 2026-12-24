@@ -28,9 +28,16 @@ SYSTEM_ROLES: Set[str] = {
 STAFF_ROLES: Set[str] = SYSTEM_ROLES - {"ADMIN"}
 
 # Every account, admin included.
-_EVERYONE = ["department.read", "appointment.read", "staff.directory.read"]
-# Every clinical and support account (not ADMIN): they send complaints/suggestions to the admin.
-_EVERY_STAFF_MEMBER = [*_EVERYONE, "feedback.create"]
+_EVERYONE = [
+    "department.read", "appointment.read", "staff.directory.read",
+    # Hospital operations (app/api/operations): the rota, announcements, my notifications and
+    # tasks, and reporting an equipment fault from the ward.
+    "rota.read", "announcement.read", "notification.read", "task.manage", "equipment.read", "equipment.report",
+]
+# Every clinical and support account (not ADMIN): they send complaints/suggestions to the admin,
+# clock in and out, ask for shift swaps and leave, and see their own licences and training.
+_EVERY_STAFF_MEMBER = [*_EVERYONE, "feedback.create", "rota.clock", "rota.swap.request", "leave.request",
+                       "credential.read.own"]
 
 ROLE_PERMISSIONS: Dict[str, list[str]] = {
     "ADMIN": [
@@ -60,6 +67,19 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "inventory.drug.update_stock",
         "inventory.supply.read",
         "inventory.supply.manage",
+        # operations
+        "rota.manage",
+        "leave.manage",
+        "announcement.manage",
+        "credential.manage",
+        "workload.read",
+        "ward.read",
+        "ward.manage",
+        "bed.assign",
+        "freecare.enrol",
+        "freecare.read",
+        "freecare.claims",
+        "equipment.manage",
         *_EVERYONE,
     ],
     "DOCTOR": [
@@ -82,6 +102,14 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "prescription.create",
         "prescription.read",
         "appointment.manage",
+        # operations
+        "workload.read",
+        "ward.read",
+        "bed.assign",
+        "bed.discharge",
+        "handover.read",
+        "handover.write",
+        "freecare.read",
         *_EVERY_STAFF_MEMBER,
     ],
     "ATTENDING_DOCTOR": [
@@ -94,6 +122,11 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "lab.result.read",
         "assignment.read",
         "prescription.read",
+        # operations
+        "ward.read",
+        "bed.discharge",
+        "handover.read",
+        "freecare.read",
         *_EVERY_STAFF_MEMBER,
     ],
     "NURSE": [
@@ -101,12 +134,22 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "patient.read.assigned",
         "care_activity.create",
         "care_activity.read",
+        # operations
+        "ward.read",
+        "bed.assign",
+        "handover.read",
+        "handover.write",
         *_EVERY_STAFF_MEMBER,
     ],
     "SURGEON": [
         "assignment.read.own",
         "patient.read.assigned",
         "care_activity.read",
+        # operations
+        "ward.read",
+        "bed.discharge",
+        "handover.read",
+        "handover.write",
         *_EVERY_STAFF_MEMBER,
     ],
     "TRIAGE": [
@@ -119,6 +162,13 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "patient.lookup",
         "patient.card.print",
         "appointment.manage",
+        # operations
+        "ward.read",
+        "bed.assign",
+        "handover.read",
+        "handover.write",
+        "freecare.enrol",
+        "freecare.read",
         *_EVERY_STAFF_MEMBER,
     ],
     "LAB_TECHNICIAN": [
@@ -136,6 +186,8 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "prescription.queue.read",
         "prescription.dispense",
         "medication.list.print",
+        # operations
+        "freecare.read",
         *_EVERY_STAFF_MEMBER,
     ],
 }

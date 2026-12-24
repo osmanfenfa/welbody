@@ -14,6 +14,10 @@ from app.models.feedback import Feedback
 from app.models.idempotency import IdempotencyRecord
 from app.models.lab import LabRequest, LabResult
 from app.models.lab_test_type import LabTestType
+from app.models.operations import (
+    Announcement, AnnouncementRead, Bed, Equipment, EquipmentEvent, FreeCareEnrolment, HandoverNote,
+    LeaveRequest, Notification, Shift, ShiftSwap, StaffCredential, Task, Ward,
+)
 from app.models.prescription import Prescription
 from app.models.refresh_token import RefreshToken
 from app.models.security_alert import SecurityAlert
@@ -24,6 +28,8 @@ from app.models.triage import Triage
 from app.models.trusted_device import TrustedDevice
 
 __all__ = [
+    "Announcement", "AnnouncementRead", "Bed", "Equipment", "EquipmentEvent", "FreeCareEnrolment",
+    "HandoverNote", "LeaveRequest", "Notification", "Shift", "ShiftSwap", "StaffCredential", "Task", "Ward",
     "Appointment",
     "Assignment",
     "AuditLog",

@@ -6,6 +6,7 @@ from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.lab import LabRequest, LabResult
 from app.schemas.lab import LabQueueItem, LabRequestResponse, LabResultCreateRequest, LabResultResponse
 from app.services.lab_service import LabService
+from app.services import notification_service
 
 router = APIRouter(
     prefix="/lab-technician",
@@ -84,7 +85,15 @@ def submit_lab_result(result_data: LabResultCreateRequest, db: Session = Depends
         raise HTTPException(status_code=409, detail="A result was already submitted for this test")
     if req.status == "cancelled":
         raise HTTPException(status_code=409, detail="This test was cancelled")
-    return LabService.submit_lab_result(db, req.patient_id, result_data, hid)
+    result = LabService.submit_lab_result(db, req.patient_id, result_data, hid)
+    # "Lab result ready" goes to the doctor who asked for the test (no result in the message).
+    flag = (result_data.abnormal_flag or "").strip().lower()
+    title = {"critical": "Critical lab result", "abnormal": "Abnormal lab result"}.get(flag, "Lab result ready")
+    notification_service.notify(db, hid, [req.doctor_id], "lab_result", f"{title}: {req.test_type}",
+                                req.request_id, f"/patients/{req.patient_id}?tab=lab", dedupe=f"lab:{req.request_id}")
+    db.commit()
+    db.refresh(result)
+    return result
 
 
 @router.get("/results/{result_id}", response_model=LabResultResponse)

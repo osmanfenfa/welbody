@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text, ForeignKey
+from sqlalchemy import Boolean, Column, DateTime, Float, Integer, String, Text, ForeignKey
 from app.db.base import Base
 
 class Drug(Base):
@@ -19,6 +19,7 @@ class Drug(Base):
     batch_number = Column(String(80), nullable=True)
     expiration_date = Column(String(50), nullable=True)
     supplier = Column(String(150), nullable=True)
+    unit_cost = Column(Float, nullable=True)  # per unit, for free-care claims
     location = Column(String(150), nullable=True)
     notes = Column(Text, nullable=True)
     is_available = Column(Boolean, default=True, nullable=False)

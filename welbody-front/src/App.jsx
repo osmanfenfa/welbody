@@ -1,34 +1,50 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { I18nProvider } from './i18n/I18nProvider'
-import SecurityCenter from './pages/admin/SecurityCenter'
-import AdminPatients from './pages/admin/Patients'
-import PatientAdminDetail from './pages/admin/PatientAdminDetail'
 import Layout from './components/Layout'
 import Login from './pages/Login'
-import Signup from './pages/Signup'
-import Dashboard from './pages/Dashboard'
-import PatientsList from './pages/triage/PatientsList'
-import PatientRegister from './pages/triage/PatientRegister'
-import PatientDetail from './pages/doctor/PatientDetail'
-import Assignments from './pages/nurse/Assignments'
-import LabQueue from './pages/lab/LabQueue'
-import Prescriptions from './pages/pharmacy/Prescriptions'
-import DrugInventory from './pages/pharmacy/DrugInventory'
-import Appointments from './pages/appointments/Appointments'
-import AdminUsers from './pages/admin/Users'
-import AdminDepartments from './pages/admin/Departments'
-import AuditLogs from './pages/admin/AuditLogs'
-import Analytics from './pages/admin/Analytics'
-import DataExport from './pages/admin/DataExport'
-import IdCards from './pages/admin/IdCards'
-import CareAssignments from './pages/admin/CareAssignments'
-import FeedbackInbox from './pages/admin/FeedbackInbox'
-import LabTests from './pages/admin/LabTests'
-import Feedback from './pages/Feedback'
-import BadgeLogin from './pages/BadgeLogin'
 import { PageLoader } from './components/LoadingSpinner'
 import './App.css'
+
+// Pages load on demand so the first screen arrives fast on a slow connection.
+const SecurityCenter = lazy(() => import('./pages/admin/SecurityCenter'))
+const AdminPatients = lazy(() => import('./pages/admin/Patients'))
+const PatientAdminDetail = lazy(() => import('./pages/admin/PatientAdminDetail'))
+const Signup = lazy(() => import('./pages/Signup'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const PatientsList = lazy(() => import('./pages/triage/PatientsList'))
+const PatientRegister = lazy(() => import('./pages/triage/PatientRegister'))
+const PatientDetail = lazy(() => import('./pages/doctor/PatientDetail'))
+const Assignments = lazy(() => import('./pages/nurse/Assignments'))
+const LabQueue = lazy(() => import('./pages/lab/LabQueue'))
+const Prescriptions = lazy(() => import('./pages/pharmacy/Prescriptions'))
+const DrugInventory = lazy(() => import('./pages/pharmacy/DrugInventory'))
+const Appointments = lazy(() => import('./pages/appointments/Appointments'))
+const AdminUsers = lazy(() => import('./pages/admin/Users'))
+const AdminDepartments = lazy(() => import('./pages/admin/Departments'))
+const AuditLogs = lazy(() => import('./pages/admin/AuditLogs'))
+const Analytics = lazy(() => import('./pages/admin/Analytics'))
+const DataExport = lazy(() => import('./pages/admin/DataExport'))
+const IdCards = lazy(() => import('./pages/admin/IdCards'))
+const CareAssignments = lazy(() => import('./pages/admin/CareAssignments'))
+const FeedbackInbox = lazy(() => import('./pages/admin/FeedbackInbox'))
+const LabTests = lazy(() => import('./pages/admin/LabTests'))
+const Feedback = lazy(() => import('./pages/Feedback'))
+const BadgeLogin = lazy(() => import('./pages/BadgeLogin'))
+const Rota = lazy(() => import('./pages/ops/Rota'))
+const Leave = lazy(() => import('./pages/ops/Leave'))
+const Announcements = lazy(() => import('./pages/ops/Announcements'))
+const Credentials = lazy(() => import('./pages/ops/Credentials'))
+const Workload = lazy(() => import('./pages/ops/Workload'))
+const Wards = lazy(() => import('./pages/ops/Wards'))
+const Handover = lazy(() => import('./pages/ops/Handover'))
+const Tasks = lazy(() => import('./pages/ops/Tasks'))
+const Notifications = lazy(() => import('./pages/ops/Notifications'))
+const FreeCare = lazy(() => import('./pages/ops/FreeCare'))
+const StockForecast = lazy(() => import('./pages/ops/StockForecast'))
+const Equipment = lazy(() => import('./pages/ops/Equipment'))
+const Results = lazy(() => import('./pages/ops/Results'))
 
 function ProtectedRoute({ children, roles }) {
   const { isAuthenticated, user, restoring } = useAuth()
@@ -42,6 +58,7 @@ function AppRoutes() {
   const { isAuthenticated, restoring } = useAuth()
   if (restoring) return <PageLoader />
   return (
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       <Route path="/login"  element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login />} />
       <Route path="/signup" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Signup />} />
@@ -68,9 +85,23 @@ function AppRoutes() {
       <Route path="/admin/feedback" element={<ProtectedRoute roles={['ADMIN']}><FeedbackInbox /></ProtectedRoute>} />
       <Route path="/admin/lab-tests" element={<ProtectedRoute roles={['ADMIN']}><LabTests /></ProtectedRoute>} />
       <Route path="/feedback" element={<ProtectedRoute roles={['DOCTOR','ATTENDING_DOCTOR','NURSE','SURGEON','TRIAGE','LAB_TECHNICIAN','PHARMACIST']}><Feedback /></ProtectedRoute>} />
+      <Route path="/results" element={<ProtectedRoute roles={['DOCTOR','ATTENDING_DOCTOR']}><Results /></ProtectedRoute>} />
+      <Route path="/stock" element={<ProtectedRoute roles={['PHARMACIST','ADMIN']}><StockForecast /></ProtectedRoute>} />
+      <Route path="/rota" element={<ProtectedRoute><Rota /></ProtectedRoute>} />
+      <Route path="/leave" element={<ProtectedRoute><Leave /></ProtectedRoute>} />
+      <Route path="/announcements" element={<ProtectedRoute><Announcements /></ProtectedRoute>} />
+      <Route path="/credentials" element={<ProtectedRoute><Credentials /></ProtectedRoute>} />
+      <Route path="/tasks" element={<ProtectedRoute><Tasks /></ProtectedRoute>} />
+      <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+      <Route path="/equipment" element={<ProtectedRoute><Equipment /></ProtectedRoute>} />
+      <Route path="/workload" element={<ProtectedRoute roles={['ADMIN','DOCTOR']}><Workload /></ProtectedRoute>} />
+      <Route path="/wards" element={<ProtectedRoute roles={['ADMIN','DOCTOR','ATTENDING_DOCTOR','NURSE','SURGEON','TRIAGE']}><Wards /></ProtectedRoute>} />
+      <Route path="/handover" element={<ProtectedRoute roles={['DOCTOR','ATTENDING_DOCTOR','NURSE','SURGEON','TRIAGE']}><Handover /></ProtectedRoute>} />
+      <Route path="/free-care" element={<ProtectedRoute roles={['ADMIN','TRIAGE']}><FreeCare /></ProtectedRoute>} />
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
+    </Suspense>
   )
 }
 

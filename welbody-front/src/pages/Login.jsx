@@ -1,16 +1,18 @@
-import { useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { User, Lock, Eye, EyeOff, LogIn, QrCode, AlertCircle, WifiOff, Clock } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import LoadingSpinner from '../components/LoadingSpinner'
 import Modal from '../components/Modal'
-import BadgeScanner from '../components/BadgeScanner'
 import AuthShell, { AuthField, AuthDivider, AuthAlert, authPrimaryBtn, authSecondaryBtn, authLink } from '../components/auth/AuthShell'
 import CardPasswordStep from '../components/auth/CardPasswordStep'
 import MfaStep from '../components/auth/MfaStep'
 import { needsPassword, cardHolderName } from '../utils/badge'
 import { mfaChallenge } from '../utils/mfa'
 import { LanguageSelect, useT } from '../i18n/I18nProvider'
+
+// The QR reader is large: load it only when someone opens the scanner.
+const BadgeScanner = lazy(() => import('../components/BadgeScanner'))
 
 export default function Login() {
   const { login, loginWithBadge, signedOutReason, idleMinutes } = useAuth()
@@ -145,7 +147,7 @@ export default function Login() {
       </button>
 
       <Modal open={scanning} onClose={() => setScanning(false)} title={t('auth.scanCard')}>
-        {scanning && <BadgeScanner onCode={handleBadge} busy={badgeBusy} />}
+        {scanning && <Suspense fallback={<LoadingSpinner />}><BadgeScanner onCode={handleBadge} busy={badgeBusy} /></Suspense>}
       </Modal>
     </AuthShell>
   )

@@ -53,7 +53,7 @@ function StockForm({ drug, onSave, onCancel, saving, error }) {
       <Segmented size="sm" value={operation} onChange={setOperation}
         options={[{ value: 'increment', label: 'Receive' }, { value: 'decrement', label: 'Remove' }, { value: 'set', label: 'Set to' }]} />
       <FormGrid>
-        <Field label="Quantity" required><input className="input" type="number" min="0" value={quantity} onChange={e => setQuantity(e.target.value)} required autoFocus /></Field>
+        <Field label="Quantity" required><input className="input" type="number" inputMode="numeric" min="0" value={quantity} onChange={e => setQuantity(e.target.value)} required autoFocus /></Field>
         <Field label="Stock after">
           <div className={`input flex items-center font-semibold ${after < 0 ? 'text-red-600' : 'text-slate-800'}`}>{drug.quantity_in_stock} → {after}</div>
         </Field>

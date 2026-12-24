@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, DateTime, Boolean, ForeignKey, Text
+from sqlalchemy import Column, String, Integer, DateTime, Boolean, ForeignKey, Text, false
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.core.crypto import EncryptedText
@@ -28,6 +28,8 @@ class User(Base):
     mfa_enabled_at = Column(DateTime, nullable=True)
     mfa_recovery_codes = Column(Text, nullable=True)
     mfa_last_step = Column(Integer, nullable=True)
+    # Receives "patient waiting over 2 hours" alerts (set on the Workload page).
+    is_triage_lead = Column(Boolean, default=False, nullable=False, server_default=false())
     failed_login_attempts = Column(Integer, default=0, nullable=False, server_default="0")
     locked_until = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

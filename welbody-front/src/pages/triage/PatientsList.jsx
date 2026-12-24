@@ -99,68 +99,58 @@ export default function PatientsList() {
             />
           ) : (
             <>
-              {/* Desktop table */}
-              <div className="hidden md:block overflow-x-auto">
+              {/* One compact table: on phones the less important columns hide and their
+                  details move under the name. */}
+              <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-100">
                     <tr>
                       <th className="table-th">Patient</th>
-                      <th className="table-th">ID</th>
+                      <th className="table-th hidden md:table-cell">ID</th>
                       <th className="table-th">Triage</th>
-                      <th className="table-th">Status</th>
-                      <th className="table-th">Sex / age</th>
-                      <th className="table-th">Registered</th>
-                      {canPrint && <th className="table-th"></th>}
+                      <th className="table-th hidden sm:table-cell">Status</th>
+                      <th className="table-th hidden md:table-cell">Sex / age</th>
+                      <th className="table-th hidden lg:table-cell">Registered</th>
+                      {canPrint && <th className="table-th hidden sm:table-cell"></th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {patients.map(p => (
-                      <tr key={p.patient_id} onClick={() => open(p)} onKeyDown={onKey(p)} tabIndex={0}
-                        aria-label={`${p.first_name} ${p.last_name || ''}, ${p.patient_id}`}
-                        className="hover:bg-slate-50 cursor-pointer transition-colors focus:outline-none focus-visible:bg-primary-50">
-                        <td className="table-td">
-                          <div className="flex items-center gap-3">
-                            <div className="h-8 w-8 rounded-full bg-primary-100 flex items-center justify-center">
-                              <UserRound className="h-4 w-4 text-primary-600" />
+                    {patients.map(p => {
+                      const sexAge = [p.gender, p.age != null ? `${p.age} ${(p.age_unit || 'years').toLowerCase()}` : p.date_of_birth].filter(Boolean).join(' · ')
+                      return (
+                        <tr key={p.patient_id} onClick={() => open(p)} onKeyDown={onKey(p)} tabIndex={0}
+                          aria-label={`${p.first_name} ${p.last_name || ''}, ${p.patient_id}`}
+                          className="hover:bg-slate-50 active:bg-slate-100 cursor-pointer transition-colors focus:outline-none focus-visible:bg-primary-50">
+                          <td className="table-td">
+                            <div className="flex items-center gap-3">
+                              <div className="hidden h-8 w-8 shrink-0 rounded-full bg-primary-100 md:flex items-center justify-center">
+                                <UserRound className="h-4 w-4 text-primary-600" />
+                              </div>
+                              <div className="min-w-0">
+                                <span className="font-medium text-slate-900">{p.first_name} {p.last_name}</span>
+                                <NotInCare p={p} t={t} />
+                                <span className="block text-[11px] text-slate-400 md:hidden">{p.patient_id}{sexAge ? ` · ${sexAge}` : ''}</span>
+                              </div>
                             </div>
-                            <span className="font-medium text-slate-900">{p.first_name} {p.last_name}</span>
-                            <NotInCare p={p} t={t} />
-                          </div>
-                        </td>
-                        <td className="table-td font-mono text-xs text-slate-500">{p.patient_id}</td>
-                        <td className="table-td"><TriageChip category={p.latest_triage?.category} colour={p.latest_triage?.colour} />{!p.latest_triage?.category && '—'}</td>
-                        <td className="table-td text-xs text-slate-600">{p.latest_triage?.status || '—'}</td>
-                        <td className="table-td text-sm">{[p.gender, p.age != null ? `${p.age} ${(p.age_unit || 'years').toLowerCase()}` : p.date_of_birth].filter(Boolean).join(' · ') || '—'}</td>
-                        <td className="table-td text-slate-400 text-xs">{fmtDate(p.created_at)}</td>
-                        {canPrint && (
-                          <td className="table-td text-right">
-                            <button onClick={(e) => printCard(e, p.patient_id)} disabled={printing === p.patient_id} className="btn-ghost text-xs py-1 px-2">
-                              <Printer className="h-3.5 w-3.5" />{printing === p.patient_id ? '…' : 'ID card'}
-                            </button>
                           </td>
-                        )}
-                      </tr>
-                    ))}
+                          <td className="table-td hidden md:table-cell font-mono text-xs text-slate-500">{p.patient_id}</td>
+                          <td className="table-td"><TriageChip category={p.latest_triage?.category} colour={p.latest_triage?.colour} />{!p.latest_triage?.category && '—'}
+                            {p.latest_triage?.status && <span className="block text-[10px] text-slate-400 sm:hidden">{p.latest_triage.status}</span>}</td>
+                          <td className="table-td hidden sm:table-cell text-xs text-slate-600">{p.latest_triage?.status || '—'}</td>
+                          <td className="table-td hidden md:table-cell text-sm">{sexAge || '—'}</td>
+                          <td className="table-td hidden lg:table-cell text-slate-400 text-xs">{fmtDate(p.created_at)}</td>
+                          {canPrint && (
+                            <td className="table-td hidden sm:table-cell text-right">
+                              <button onClick={(e) => printCard(e, p.patient_id)} disabled={printing === p.patient_id} className="btn-ghost text-xs py-1 px-2">
+                                <Printer className="h-3.5 w-3.5" />{printing === p.patient_id ? '…' : 'ID card'}
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
-              </div>
-
-              {/* Mobile list */}
-              <div className="md:hidden divide-y divide-slate-100">
-                {patients.map(p => (
-                  <div key={p.patient_id} onClick={() => open(p)} onKeyDown={onKey(p)} role="link" tabIndex={0}
-                    className="px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-slate-50 active:bg-slate-100">
-                    <div className="h-10 w-10 rounded-full bg-primary-100 flex items-center justify-center shrink-0">
-                      <UserRound className="h-5 w-5 text-primary-600" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-slate-900">{p.first_name} {p.last_name}<NotInCare p={p} t={t} /></p>
-                      <p className="text-xs text-slate-400">{p.patient_id} · {p.gender || 'Unknown'}{p.latest_triage?.status ? ` · ${p.latest_triage.status}` : ''}</p>
-                      <div className="mt-1"><TriageChip category={p.latest_triage?.category} colour={p.latest_triage?.colour} /></div>
-                    </div>
-                    <span className="text-slate-300">›</span>
-                  </div>
-                ))}
               </div>
               {patients.length < total && (
                 <div className="border-t border-slate-100 px-5 py-3 text-center">

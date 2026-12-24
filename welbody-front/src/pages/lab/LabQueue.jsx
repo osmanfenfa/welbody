@@ -29,7 +29,7 @@ function ResultForm({ request, onSave, onCancel, saving, error }) {
       <Segmented size="sm" value={f.abnormal_flag} onChange={v => setF(p => ({ ...p, abnormal_flag: v }))} options={['Normal', 'Abnormal', 'Critical']} />
       <FormGrid cols={3}>
         <Field label="Result" required full><textarea className="input" rows={3} value={f.result_data} onChange={set('result_data')} required autoFocus /></Field>
-        <Field label="Value"><input className="input" type="number" step="any" value={f.result_numeric} onChange={set('result_numeric')} /></Field>
+        <Field label="Value"><input className="input" type="number" inputMode="decimal" step="any" value={f.result_numeric} onChange={set('result_numeric')} /></Field>
         <Field label="Unit"><input className="input" value={f.result_unit} onChange={set('result_unit')} placeholder="mg/dL" /></Field>
         <Field label="Range"><input className="input" value={f.reference_range} onChange={set('reference_range')} placeholder="70-110" /></Field>
         <Field label="Interpretation" span={2}><input className="input" value={f.interpretation} onChange={set('interpretation')} /></Field>

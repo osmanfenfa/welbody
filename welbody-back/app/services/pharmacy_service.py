@@ -183,6 +183,8 @@ class PharmacyService:
         drug.updated_at = _utcnow()
         pres.status = PrescriptionStatus.DISPENSED
         pres.dispensed_date = _utcnow()
+        pres.dispensed_quantity = qty          # stock forecasting and free-care claims use these
+        pres.dispensed_drug_id = drug.drug_id
         db.commit()
         db.refresh(drug)
         return {"success": True, "drug_id": drug.drug_id, "quantity": qty, "remaining": drug.quantity_in_stock}
