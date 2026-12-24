@@ -6,19 +6,20 @@ import { getMyAssignments } from '../api/nursing'
 import { useAuth } from '../contexts/AuthContext'
 import PatientPicker from './PatientPicker'
 
+// Status labels are coloured text, no background "card".
 const TONES = {
-  green: 'bg-green-50 text-green-700 ring-green-600/20',
-  amber: 'bg-amber-50 text-amber-800 ring-amber-600/20',
-  orange: 'bg-orange-50 text-orange-700 ring-orange-600/20',
-  red: 'bg-red-50 text-red-700 ring-red-600/20',
-  blue: 'bg-blue-50 text-blue-700 ring-blue-600/20',
-  slate: 'bg-slate-100 text-slate-600 ring-slate-500/20',
-  purple: 'bg-purple-50 text-purple-700 ring-purple-600/20',
+  green: 'text-green-700',
+  amber: 'text-amber-700',
+  orange: 'text-orange-600',
+  red: 'text-red-600',
+  blue: 'text-blue-700',
+  slate: 'text-slate-500',
+  purple: 'text-purple-700',
 }
 
 export function Pill({ tone = 'slate', children, className = '' }) {
   return (
-    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${TONES[tone] || TONES.slate} ${className}`}>
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold ${TONES[tone] || TONES.slate} ${className}`}>
       {children}
     </span>
   )

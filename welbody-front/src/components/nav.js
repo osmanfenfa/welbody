@@ -2,7 +2,7 @@
 // "More"); computers show the grouped list in the sidebar. One list, so they never differ.
 import {
   Activity, BadgeCheck, BarChart3, BedDouble, Bell, Building2, Calendar, CalendarDays, CalendarOff,
-  ClipboardList, Download, FileText, FlaskConical, Gauge, HeartHandshake, IdCard, LayoutDashboard,
+  CircleHelp, ClipboardList, Download, FileText, FlaskConical, Gauge, GraduationCap, HeartHandshake, IdCard, LayoutDashboard,
   ListTodo, Megaphone, MessageSquare, Microscope, Pill, Repeat, ShieldAlert, ShieldCheck, TestTubes,
   TrendingDown, UserRound, Users, Wrench,
 } from 'lucide-react'
@@ -35,6 +35,7 @@ export const ITEMS = {
   leave: { to: '/leave', icon: CalendarOff, label: 'nav.leave' },
   announcements: { to: '/announcements', icon: Megaphone, label: 'nav.announcements' },
   credentials: { to: '/credentials', icon: BadgeCheck, label: 'nav.credentials' },
+  training: { to: '/training', icon: GraduationCap, label: 'nav.training' },
   workload: { to: '/workload', icon: Gauge, label: 'nav.workload' },
   wards: { to: '/wards', icon: BedDouble, label: 'nav.wards' },
   handover: { to: '/handover', icon: Repeat, label: 'nav.handover' },
@@ -42,6 +43,7 @@ export const ITEMS = {
   notifications: { to: '/notifications', icon: Bell, label: 'nav.notifications' },
   freeCare: { to: '/free-care', icon: HeartHandshake, label: 'nav.freeCare' },
   equipment: { to: '/equipment', icon: Wrench, label: 'nav.equipment' },
+  help: { to: '/help', icon: CircleHelp, label: 'nav.help' },
 }
 
 // The bottom bar: [item, short label]. The fifth button is always "More".
@@ -56,16 +58,16 @@ const TABS = {
   PHARMACIST: [['pharmacy', 'nav.prescriptionsShort'], ['drugs', 'nav.stockShort'], ['stock', 'nav.forecastShort'], ['tasks', 'nav.tasks']],
 }
 
-const MY_WORK = ['tasks', 'notifications', 'rota', 'leave', 'announcements', 'credentials', 'equipment', 'feedback']
+const MY_WORK = ['tasks', 'notifications', 'rota', 'leave', 'announcements', 'training', 'credentials', 'equipment', 'feedback', 'help']
 
 // Grouped lists: [group label, items].
 const MENUS = {
   ADMIN: [
     ['nav.groupOverview', ['dashboard', 'analytics', 'workload']],
     ['nav.groupPatients', ['adminPatients', 'wards', 'appointments', 'careAssignments', 'freeCare']],
-    ['nav.groupStaff', ['staff', 'rota', 'leave', 'announcements', 'credentials', 'idCards', 'departments']],
+    ['nav.groupStaff', ['staff', 'rota', 'leave', 'announcements', 'training', 'credentials', 'idCards', 'departments']],
     ['nav.groupSupplies', ['drugs', 'stock', 'labTests', 'equipment']],
-    ['nav.groupSystem', ['tasks', 'notifications', 'feedbackInbox', 'exportData', 'security', 'audit']],
+    ['nav.groupSystem', ['tasks', 'notifications', 'feedbackInbox', 'exportData', 'security', 'audit', 'help']],
   ],
   DOCTOR: [
     ['nav.groupPatients', ['dashboard', 'patients', 'results', 'wards', 'handover', 'appointments', 'careAssignments', 'workload']],

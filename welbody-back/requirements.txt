@@ -33,3 +33,5 @@ cryptography==51.0.1
 cffi==2.1.1
 pycparser==3.12
 PyJWT==2.15.1
+# Web Push (alerts while the app is closed)
+pywebpush==2.5.0

@@ -23,7 +23,10 @@ from app.models.refresh_token import RefreshToken
 from app.models.security_alert import SecurityAlert
 from app.models.staff_badge import StaffBadge
 from app.models.staff_photo import StaffPhoto
+from app.models.push import PushSubscription
+from app.models.sms import SmsMessage
 from app.models.supply import Supply
+from app.models.training import TrainingCourse, TrainingEnrolment, TrainingMaterial, TrainingProgress
 from app.models.triage import Triage
 from app.models.trusted_device import TrustedDevice
 
@@ -52,7 +55,10 @@ __all__ = [
     "SecurityAlert",
     "StaffBadge",
     "StaffPhoto",
+    "PushSubscription",
+    "SmsMessage",
     "Supply",
+    "TrainingCourse", "TrainingEnrolment", "TrainingMaterial", "TrainingProgress",
     "Triage",
     "TrustedDevice",
     "User",

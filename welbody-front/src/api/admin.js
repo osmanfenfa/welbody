@@ -1,6 +1,10 @@
 import client from './client'
 export const listUsers   = (p) => client.get('/admin/users', { params: p })
+export const getHospital    = () => client.get('/admin/hospital')
+export const updateHospital = (d) => client.put('/admin/hospital', d)
 export const createUser  = (d) => client.post('/admin/users', d)
+export const staffImport = (file, params) => client.post('/admin/staff-import', file, { params, headers: { 'Content-Type': 'application/octet-stream' } })
+export const staffImportTemplate = (format) => client.get('/admin/staff-import/template', { params: { format }, responseType: 'blob' })
 export const updateUser  = (id, d) => client.put(`/admin/users/${id}`, d)
 export const deleteUser  = (id) => client.delete(`/admin/users/${id}`)
 export const assignRole  = (id, d) => client.put(`/admin/users/${id}/role`, d)

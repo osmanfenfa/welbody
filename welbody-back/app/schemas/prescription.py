@@ -59,6 +59,13 @@ class PrescriptionCreateRequest(BaseModel):
     doctor_id: Optional[str] = Field(None, description="Doctor's ID")
     doctor_specialty: Optional[str] = Field(None, description="Doctor's specialty")
     expiry_date: Optional[datetime] = Field(None, description="Prescription expiry date")
+    # Needed to go on when the safety check finds an allergy or a serious interaction.
+    override_reason: Optional[str] = Field(None, max_length=500, description="Why it is prescribed despite a warning")
+
+
+class PrescriptionCheckRequest(BaseModel):
+    medication_name: str = Field(..., min_length=2, max_length=200)
+    drug_generic_name: Optional[str] = Field(None, max_length=200)
 
 class PrescriptionUpdateRequest(BaseModel):
     status: Optional[PrescriptionStatus] = None

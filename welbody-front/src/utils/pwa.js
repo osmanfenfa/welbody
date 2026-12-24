@@ -1,5 +1,6 @@
 // Installing Welbody as an app on the phone's home screen, and phone notifications.
 import { useSyncExternalStore } from 'react'
+import { subscribePush } from './push'
 
 let deferredPrompt = null
 const listeners = new Set()
@@ -46,8 +47,9 @@ export const notificationsSupported = () => typeof window !== 'undefined' && 'No
 
 export async function enablePhoneNotifications() {
   if (!notificationsSupported()) return 'unsupported'
-  if (Notification.permission === 'granted') return 'granted'
-  return Notification.requestPermission()
+  const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+  if (permission === 'granted') subscribePush() // alerts also when the app is closed
+  return permission
 }
 
 // Shows a notification on the phone or computer. Through the service worker when there is

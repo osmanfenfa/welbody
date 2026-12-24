@@ -30,7 +30,7 @@ from app.api.nursing import router as nursing_router  # noqa: E402
 from app.api.pharmacy import router as pharmacy_router  # noqa: E402
 from app.api.triage import router as triage_router  # noqa: E402
 from app.db.init_db import check_database  # noqa: E402
-from app.db.session import SessionLocal  # noqa: E402
+from app.db.session import AuditSessionLocal  # noqa: E402
 from app.db.tenant import set_tenant  # noqa: E402
 from app.api.fhir import router as fhir_router  # noqa: E402
 from app.api.security import router as security_router  # noqa: E402
@@ -38,6 +38,7 @@ from app.api.records import admin_router as admin_patients_router, router as rec
 from app.api.ops_services import router as ops_services_router  # noqa: E402
 from app.api.ops_staff import router as ops_staff_router  # noqa: E402
 from app.api.ops_tasks import router as ops_tasks_router  # noqa: E402
+from app.api.training import router as training_router  # noqa: E402
 from app.api.ops_wards import router as ops_wards_router  # noqa: E402
 from app.services import monitor_service  # noqa: E402
 from app.services.audit_service import AuditService  # noqa: E402
@@ -90,7 +91,7 @@ def _write_phi_audit(request: Request, status_code: int) -> None:
     user = getattr(request.state, "user", None)
     if not user:
         return
-    db = SessionLocal()
+    db = AuditSessionLocal()
     try:
         set_tenant(db, user.get("hospital_id"))
         AuditService.log_event(
@@ -167,7 +168,7 @@ for router in (
     inventory_router, laboratory_router, nursing_router, pharmacy_router, triage_router,
     analytics_router, assignments_router, badges_router, directory_router, feedback_router, lab_catalog_router,
     fhir_router, security_router, records_router, admin_patients_router,
-    ops_staff_router, ops_wards_router, ops_tasks_router, ops_services_router,
+    ops_staff_router, ops_wards_router, ops_tasks_router, ops_services_router, training_router,
 ):
     app.include_router(router)
 

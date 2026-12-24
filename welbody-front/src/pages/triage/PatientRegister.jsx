@@ -18,10 +18,11 @@ const DANGER_SIGNS = [
   ['severe_dehydration', 'Severe dehydration'], ['suspected_poisoning', 'Suspected poisoning'],
 ]
 const CATEGORIES = [
-  { category: 'Emergency', colour: 'Red', cls: 'border-red-600 bg-red-600 text-white', idle: 'border-red-200 text-red-700 hover:bg-red-50' },
-  { category: 'Very Urgent', colour: 'Orange', cls: 'border-orange-500 bg-orange-500 text-white', idle: 'border-orange-200 text-orange-700 hover:bg-orange-50' },
-  { category: 'Urgent', colour: 'Yellow', cls: 'border-yellow-400 bg-yellow-300 text-yellow-950', idle: 'border-yellow-200 text-yellow-800 hover:bg-yellow-50' },
-  { category: 'Non-Urgent', colour: 'Green', cls: 'border-green-600 bg-green-600 text-white', idle: 'border-green-200 text-green-700 hover:bg-green-50' },
+  // Coloured text; the chosen one gets a coloured outline and a tick, no filled background.
+  { category: 'Emergency', colour: 'Red', cls: 'border-red-600 ring-2 ring-red-600/25 text-red-600', idle: 'border-slate-200 text-red-600 hover:border-red-300' },
+  { category: 'Very Urgent', colour: 'Orange', cls: 'border-orange-500 ring-2 ring-orange-500/25 text-orange-600', idle: 'border-slate-200 text-orange-600 hover:border-orange-300' },
+  { category: 'Urgent', colour: 'Yellow', cls: 'border-yellow-500 ring-2 ring-yellow-500/25 text-yellow-700', idle: 'border-slate-200 text-yellow-700 hover:border-yellow-300' },
+  { category: 'Non-Urgent', colour: 'Green', cls: 'border-green-600 ring-2 ring-green-600/25 text-green-700', idle: 'border-slate-200 text-green-700 hover:border-green-300' },
 ]
 const FIELD_IDS = { temperature: 't', systolic: 'sbp', diastolic: 'dbp', pulse: 'hr', respiratory_rate: 'rr', spo2: 'o2', age: 'age' }
 const ARRIVALS = ['Walk-in', 'Ambulance', 'Hospital Referral', 'Clinic Referral', 'Police-Assisted', 'Family-Assisted', 'Other']
@@ -342,8 +343,8 @@ export default function PatientRegister() {
             const on = chosen === c.category
             return (
               <button type="button" role="radio" aria-checked={on} key={c.category} onClick={() => setCategory(on && category ? '' : c.category)}
-                className={`rounded-xl border-2 px-3 py-3 text-sm font-semibold transition ${on ? c.cls : `bg-white ${c.idle}`}`}>
-                {c.colour}<span className="block text-xs font-medium opacity-80">{c.category}</span>
+                className={`rounded-xl border-2 bg-white px-3 py-3 text-sm font-bold transition ${on ? c.cls : c.idle}`}>
+                {on && <span aria-hidden="true">✓ </span>}{c.colour}<span className="block text-xs font-semibold">{c.category}</span>
               </button>
             )
           })}

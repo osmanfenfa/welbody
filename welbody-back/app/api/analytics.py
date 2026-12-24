@@ -166,7 +166,8 @@ def hospital_analytics(
 
 @router.get("/export/datasets")
 def export_datasets(current_user: dict = Depends(require_permission("admin.data.export"))):
-    return {"datasets": [{"key": k, "title": v[0]} for k, v in export_service.DATASETS.items()]}
+    return {"datasets": [{"key": k, "title": d.title, "description": d.description}
+                         for k, d in export_service.DATASETS.items()]}
 
 
 @router.get("/export")

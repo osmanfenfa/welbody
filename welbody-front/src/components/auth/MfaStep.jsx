@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, KeyRound, ShieldCheck, Copy, Check } from 'lucide-react'
 import LoadingSpinner from '../LoadingSpinner'
-import { AuthField, AuthAlert, authPrimaryBtn, authSecondaryBtn } from './AuthShell'
+import { AuthField, AuthNotice, authPrimaryBtn, authSecondaryBtn } from './AuthShell'
 import { mfaSetup, mfaEnable } from '../../api/auth'
 import { useAuth } from '../../contexts/AuthContext'
 import { useT } from '../../i18n/I18nProvider'
@@ -51,7 +51,7 @@ function Verify({ challenge, onDone, onCancel }) {
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
       <p className="text-center text-sm text-[#b6c4dc]">{recovery ? t('mfa.recoveryCode') : t('mfa.enterCode')}</p>
-      {error && <AuthAlert icon={AlertCircle}>{error}</AuthAlert>}
+      <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
       <CodeInput value={code} onChange={setCode} recovery={recovery} t={t} />
       <button type="submit" disabled={busy || !code.trim()} className={authPrimaryBtn}>
         {busy ? <LoadingSpinner size="sm" /> : <><ShieldCheck className="h-6 w-6" /> {t('mfa.verify')}</>}
@@ -98,7 +98,7 @@ function Setup({ challenge, onDone, onCancel }) {
   const qr = setup?.qr_svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(setup.qr_svg)}` : null
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
-      {error && <AuthAlert icon={AlertCircle}>{error}</AuthAlert>}
+      <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
       <ol className="space-y-1 text-sm text-[#d6e6fb]">
         <li>{t('mfa.setupStep1')}</li>
         <li>{t('mfa.setupStep2')}</li>

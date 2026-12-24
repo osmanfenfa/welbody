@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { User, Lock, Eye, EyeOff, LogIn, QrCode, AlertCircle, WifiOff, Clock } from 'lucide-react'
+import { User, Lock, Eye, EyeOff, LogIn, QrCode, AlertCircle, WifiOff, Clock, Info } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import LoadingSpinner from '../components/LoadingSpinner'
 import Modal from '../components/Modal'
-import AuthShell, { AuthField, AuthDivider, AuthAlert, authPrimaryBtn, authSecondaryBtn, authLink } from '../components/auth/AuthShell'
+import AuthShell, { AuthField, AuthDivider, AuthNotice, authPrimaryBtn, authSecondaryBtn, authLink } from '../components/auth/AuthShell'
 import CardPasswordStep from '../components/auth/CardPasswordStep'
 import MfaStep from '../components/auth/MfaStep'
 import { needsPassword, cardHolderName } from '../utils/badge'
@@ -110,19 +110,20 @@ export default function Login() {
         </div>
       }
     >
-      {signedOutReason === 'idle' && !error.msg && (
-        <AuthAlert tone="warn" icon={Clock}>{t('auth.signedOutIdle', { minutes: idleMinutes })}</AuthAlert>
-      )}
-      {error.msg && (
-        <AuthAlert tone={error.type === 'network' ? 'warn' : 'error'} icon={error.type === 'network' ? WifiOff : AlertCircle}>
+      {error.msg ? (
+        <AuthNotice tone={error.type === 'network' ? 'warn' : 'error'} icon={error.type === 'network' ? WifiOff : AlertCircle}>
           {error.msg}
-        </AuthAlert>
+        </AuthNotice>
+      ) : signedOutReason === 'idle' ? (
+        <AuthNotice tone="warn" icon={Clock}>{t('auth.signedOutIdle', { minutes: idleMinutes })}</AuthNotice>
+      ) : (
+        <AuthNotice icon={Info}>{t('auth.loginInfo')}</AuthNotice>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <AuthField icon={User} type="text" placeholder={t('auth.username')} aria-label={t('auth.username')}
+        <AuthField icon={User} type="text" label={t('auth.username')} placeholder={t('auth.usernameExample')}
           value={form.username} onChange={set('username')} autoComplete="username" autoFocus />
-        <AuthField icon={Lock} type={showPassword ? 'text' : 'password'} placeholder={t('auth.password')} aria-label={t('auth.password')}
+        <AuthField icon={Lock} type={showPassword ? 'text' : 'password'} label={t('auth.password')} placeholder={t('auth.passwordPlaceholder')}
           value={form.password} onChange={set('password')} autoComplete="current-password"
           right={
             <button type="button" onClick={() => setShowPassword((s) => !s)}

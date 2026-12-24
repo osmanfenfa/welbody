@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Lock, Eye, EyeOff, ShieldCheck, AlertCircle, LogIn } from 'lucide-react'
 import LoadingSpinner from '../LoadingSpinner'
-import { AuthField, AuthAlert, authPrimaryBtn, authSecondaryBtn } from './AuthShell'
+import { AuthField, AuthNotice, authPrimaryBtn, authSecondaryBtn } from './AuthShell'
 
 // Shown when an ID card is used on a device its owner has not signed in on before:
 // the card is valid, but the password is needed once to trust this device.
@@ -39,7 +39,7 @@ export default function CardPasswordStep({ name, onSubmit, onCancel, cancelLabel
         </div>
       </div>
 
-      {error && <AuthAlert icon={AlertCircle}>{error}</AuthAlert>}
+      <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
 
       <form onSubmit={submit} className="space-y-4" noValidate>
         <AuthField icon={Lock} type={show ? 'text' : 'password'} placeholder="Password" aria-label="Password"

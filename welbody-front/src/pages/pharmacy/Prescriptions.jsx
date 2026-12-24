@@ -114,7 +114,7 @@ export default function Prescriptions() {
                       <p className="text-xs text-slate-700 mt-1.5">
                         <span className="font-medium">{m.patient_name}</span> <span className="font-mono text-slate-400">{m.patient_id}</span>
                       </p>
-                      {m.allergies && <p className="text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded inline-block mt-1">⚠ Allergies: {m.allergies}</p>}
+                      {m.allergies && <p className="mt-1 text-xs font-semibold text-red-600">⚠ Allergies: {m.allergies}</p>}
                       <p className="text-xs text-slate-400 mt-0.5">Prescribed by {m.doctor_name} · {fmtDateTime(m.prescribed_date)}{m.dispensed_date ? ` · dispensed ${fmtDateTime(m.dispensed_date)}` : ''}</p>
                     </div>
                   </div>

@@ -178,6 +178,24 @@ def test_credentials_expiring_raise_one_alert(client, team):
     assert bad.status_code == 422
 
 
+
+def test_staff_download_their_licences_as_pdf(client, team):
+    admin, nurse, other = team["admin"]["h"], team["nurse_a"], team["nurse_b"]
+    crd = client.post("/credentials", headers=admin, json={"user_id": nurse["user_id"], "kind": "Licence",
+                                                           "name": "Nursing licence", "number": "SLNMC-123",
+                                                           "issuer": "SL Nurses and Midwives Council",
+                                                           "expires_on": _days(200)}).json()["credential_id"]
+    for url, headers in (("/credentials/mine/pdf", nurse["h"]), (f"/credentials/{crd}/pdf", nurse["h"]),
+                         (f"/credentials/staff/{nurse['user_id']}/pdf", admin), (f"/credentials/{crd}/pdf", admin)):
+        r = client.get(url, headers=headers)
+        assert r.status_code == 200, (url, r.text)
+        assert r.content.startswith(b"%PDF") and "attachment" in r.headers["content-disposition"]
+    # Someone else's item stays private; the full record of another person is for the admin only.
+    assert client.get(f"/credentials/{crd}/pdf", headers=other["h"]).status_code == 404
+    assert client.get(f"/credentials/staff/{nurse['user_id']}/pdf", headers=other["h"]).status_code == 403
+    assert client.get("/credentials/mine/pdf", headers=other["h"]).status_code == 200
+
+
 # ── Workload ────────────────────────────────────────────────────────────────
 def test_workload_counts_patients_per_person(client, team):
     pid = _register(client, team["triage"]["h"])
@@ -419,3 +437,15 @@ def test_other_hospitals_see_nothing(client, team, hospital_b):
     b_nurse = hospital_b.add_staff("NURSE")
     assert client.post("/rota/shifts", headers=admin, json={"user_id": b_nurse["user_id"], "dates": [_today()],
                                                             "shift_type": "Day"}).status_code == 404
+
+
+def test_admin_sets_hospital_details_used_on_documents(client, hospital_a, hospital_b):
+    admin = hospital_a.admin
+    r = client.put("/admin/hospital", headers=admin, json={
+        "name": "Hospital A", "address": "12 Main Road, Bo", "phone": "+23276000000", "email": None})
+    assert r.status_code == 200, r.text
+    assert client.get("/admin/hospital", headers=admin).json()["address"] == "12 Main Road, Bo"
+    # Another hospital's admin sees their own hospital only; staff cannot change it.
+    assert client.get("/admin/hospital", headers=hospital_b.admin).json()["address"] is None
+    nurse = hospital_a.staff_headers("NURSE")
+    assert client.put("/admin/hospital", headers=nurse, json={"name": "X"}).status_code == 403

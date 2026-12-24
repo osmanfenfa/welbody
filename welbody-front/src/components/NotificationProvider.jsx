@@ -6,6 +6,7 @@ import { Bell, X } from 'lucide-react'
 import { getNotifications, readAllNotifications, readNotification } from '../api/ops'
 import { NotificationContext } from '../utils/notify'
 import { showSystemNotification } from '../utils/pwa'
+import { pushActive, subscribePush } from '../utils/push'
 
 const EVERY_MS = 60_000
 
@@ -30,12 +31,17 @@ export default function NotificationProvider({ children }) {
         setLatest(prev => [...data.notifications, ...prev].slice(0, 30))
         const newest = data.notifications[0]
         setToast(newest)
-        for (const n of data.notifications.slice(0, 3)) {
+        // Not focused: a device with Web Push already got these from the push service.
+        const pushed = pushActive() && !document.hasFocus()
+        for (const n of pushed ? [] : data.notifications.slice(0, 3)) {
           showSystemNotification({ title: n.title, body: n.body, link: n.link, tag: n.notification_id })
         }
       }
     } catch { /* offline or signed out: try again next time */ } finally { busy.current = false }
   }, [])
+
+  // This device receives the signed-in person's alerts while the app is closed.
+  useEffect(() => { subscribePush() }, [])
 
   useEffect(() => {
     // The first check runs in a timeout so no state is set while the effect itself runs.

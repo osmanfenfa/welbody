@@ -73,6 +73,15 @@ class Settings:
         self.LOGIN_ATTEMPTS_PER_IP: int = int(os.getenv("LOGIN_ATTEMPTS_PER_IP", "20"))
         self.LOGIN_WINDOW_MINUTES: int = int(os.getenv("LOGIN_WINDOW_MINUTES", "15"))
         self.SIGNUPS_PER_IP_PER_HOUR: int = int(os.getenv("SIGNUPS_PER_IP_PER_HOUR", "5"))
+
+        # Database connections held by this process (per worker). Requests share the main pool;
+        # audit and alert writes use a small separate pool so they never wait for a connection
+        # held by the request they are recording. Keep the total under the database's limit
+        # (Supabase: the pooler's pool size).
+        self.DB_POOL_SIZE: int = int(os.getenv("DB_POOL_SIZE", "10"))
+        self.DB_MAX_OVERFLOW: int = int(os.getenv("DB_MAX_OVERFLOW", "10"))
+        self.DB_POOL_TIMEOUT: int = int(os.getenv("DB_POOL_TIMEOUT", "15"))
+        self.DB_AUDIT_POOL_SIZE: int = int(os.getenv("DB_AUDIT_POOL_SIZE", "3"))
         # Behind a reverse proxy, run uvicorn with --proxy-headers --forwarded-allow-ips=<proxy ip>
         # so request.client.host is the real client address.
 
@@ -111,6 +120,36 @@ class Settings:
         self.WAIT_ALERT_MINUTES: int = int(os.getenv("WAIT_ALERT_MINUTES", "120"))
         # Licences and training expiring within this many days raise an alert.
         self.CREDENTIAL_ALERT_DAYS: int = int(os.getenv("CREDENTIAL_ALERT_DAYS", "60"))
+
+        # Training videos and pictures are stored on Cloudinary, uploaded straight from the
+        # browser with a signature from this server. Format: cloudinary://<api_key>:<api_secret>@<cloud_name>
+        # (Cloudinary console > Dashboard > API environment variable). Empty: video links only.
+        self.CLOUDINARY_URL: str = os.getenv("CLOUDINARY_URL", "").strip()
+        self.CLOUDINARY_FOLDER: str = os.getenv("CLOUDINARY_FOLDER", "welbody").strip().strip("/") or "welbody"
+        # PDF and PowerPoint course documents are kept in the database (private to staff).
+        self.TRAINING_FILE_MAX_MB: int = int(os.getenv("TRAINING_FILE_MAX_MB", "20"))
+        # Reminder this many days before a training course is due.
+        self.TRAINING_REMIND_DAYS: int = int(os.getenv("TRAINING_REMIND_DAYS", "7"))
+
+        # Text messages (critical lab results to the doctor, appointment reminders to patients).
+        # SMS_PROVIDER: africastalking, twilio, log (record only) or empty (off).
+        self.SMS_PROVIDER: str = os.getenv("SMS_PROVIDER", "log" if self.ENVIRONMENT == "test" else "").strip().lower()
+        self.SMS_COUNTRY_CODE: str = os.getenv("SMS_COUNTRY_CODE", "+232").strip()
+        self.SMS_SENDER_ID: str = os.getenv("SMS_SENDER_ID", "").strip()
+        self.AFRICASTALKING_USERNAME: str = os.getenv("AFRICASTALKING_USERNAME", "").strip()
+        self.AFRICASTALKING_API_KEY: str = os.getenv("AFRICASTALKING_API_KEY", "").strip()
+        self.TWILIO_ACCOUNT_SID: str = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+        self.TWILIO_AUTH_TOKEN: str = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+        self.TWILIO_FROM: str = os.getenv("TWILIO_FROM", "").strip()
+        # Patients get a reminder this many hours before an appointment (0 turns reminders off).
+        self.APPOINTMENT_REMINDER_HOURS: int = int(os.getenv("APPOINTMENT_REMINDER_HOURS", "24"))
+        # Web Push (alerts while the app is closed). Make keys with: python -m scripts.generate_vapid_keys
+        self.VAPID_PUBLIC_KEY: str = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+        self.VAPID_PRIVATE_KEY: str = os.getenv("VAPID_PRIVATE_KEY", "").strip()
+        self.VAPID_SUBJECT: str = os.getenv("VAPID_SUBJECT", "mailto:support@welbody.app").strip()
+        # Support shown in the app (Help page): a WhatsApp number in international format and an email.
+        self.SUPPORT_WHATSAPP: str = os.getenv("SUPPORT_WHATSAPP", "").strip()
+        self.SUPPORT_EMAIL: str = os.getenv("SUPPORT_EMAIL", "").strip()
 
         # Monitoring: alert when these are exceeded (counted per window).
         self.ALERT_FAILED_LOGINS: int = int(os.getenv("ALERT_FAILED_LOGINS", "20"))  # per hospital or IP / 15 min

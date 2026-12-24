@@ -2,11 +2,13 @@ import Logo from '../Logo'
 
 // Full-screen dark navy backdrop with the teal waves, logo and title block
 // shared by the sign-in and sign-up pages.
+// The page is anchored to the top and the backdrop is fixed to the window, so
+// nothing moves when a message appears, the keyboard opens or the page scrolls.
 export default function AuthShell({ heading, children, footer }) {
   return (
-    <div className="auth-screen relative min-h-screen overflow-hidden bg-[#020b26] text-white">
+    <div className="auth-screen relative min-h-[100dvh] bg-[#020b26] text-white">
       <Backdrop />
-      <main className="relative z-10 flex min-h-screen flex-col items-center justify-center px-5 py-12">
+      <main className="relative z-10 flex min-h-[100dvh] flex-col items-center px-5 pb-10 pt-10 sm:pt-16">
         <Logo tone="dark" className="h-20 w-auto sm:h-24" />
         <h1 className="mt-5 text-4xl font-extrabold tracking-tight sm:text-5xl">Welbody</h1>
         <span className="mt-5 h-1 w-14 rounded-full bg-[#1f8ff0]" />
@@ -27,7 +29,7 @@ export default function AuthShell({ heading, children, footer }) {
 
 function Backdrop() {
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
       {/* deep blue glow, top-left and bottom-left */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_10%_0%,#0b3fa0_0%,transparent_45%),radial-gradient(ellipse_at_0%_100%,#0846b8_0%,transparent_40%),radial-gradient(ellipse_at_100%_30%,#0b5a7a_0%,transparent_50%)]" />
       <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1440 900" preserveAspectRatio="none">
@@ -57,15 +59,23 @@ function Backdrop() {
 }
 
 // A tall, rounded input with an icon on the left and an optional control on the right.
-export function AuthField({ icon: Icon, right, ...props }) {
-  return (
-    <label className="auth-field flex h-14 items-center gap-3 rounded-xl border border-white/20 bg-[#0b1a3c]/80 px-5 transition focus-within:border-[#2fa9f6] focus-within:ring-2 focus-within:ring-[#2fa9f6]/30">
+// With `label`, the field's name stays visible above it (the placeholder then shows an example).
+export function AuthField({ icon: Icon, right, label, ...props }) {
+  const box = (
+    <span className="auth-field flex h-14 items-center gap-3 rounded-xl border border-white/20 bg-[#0b1a3c]/80 px-5 transition focus-within:border-[#2fa9f6] focus-within:ring-2 focus-within:ring-[#2fa9f6]/30">
       {Icon && <Icon className="h-6 w-6 shrink-0 text-white/90" strokeWidth={2.2} aria-hidden="true" />}
       <input
+        aria-label={label}
         {...props}
         className="auth-input h-full min-w-0 flex-1 bg-transparent text-base text-white placeholder-[#7f93b5] focus:outline-none"
       />
       {right}
+    </span>
+  )
+  return (
+    <label className="block">
+      {label && <span className="mb-1.5 block px-1 text-sm font-semibold text-[#c9d6ec]">{label}</span>}
+      {box}
     </label>
   )
 }
@@ -88,6 +98,23 @@ export function AuthAlert({ tone = 'error', icon: Icon, children }) {
     <div role="alert" className={`mb-4 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${colors}`}>
       {Icon && <Icon className="mt-0.5 h-4 w-4 shrink-0" />}
       <p>{children}</p>
+    </div>
+  )
+}
+
+// A message area of fixed height: it always takes the same space, so the form
+// below never jumps. It shows `info` until there is a warning or an error.
+export function AuthNotice({ tone = 'info', icon: Icon, children }) {
+  const empty = children === null || children === undefined || children === false || children === ''
+  const colors = empty ? 'border-transparent'
+    : tone === 'warn' ? 'border-amber-400/40 bg-amber-500/10 text-amber-100'
+    : tone === 'error' ? 'border-red-400/40 bg-red-500/10 text-red-100'
+    : 'border-white/10 bg-white/5 text-[#b6c4dc]'
+  return (
+    <div role={tone === 'info' ? 'status' : 'alert'} aria-live="polite"
+      className={`mb-4 flex h-[4.5rem] items-center gap-2.5 overflow-hidden rounded-xl border px-4 text-sm leading-5 ${colors}`}>
+      {!empty && Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+      {!empty && <p className="line-clamp-3" title={typeof children === 'string' ? children : undefined}>{children}</p>}
     </div>
   )
 }

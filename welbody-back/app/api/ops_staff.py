@@ -3,22 +3,25 @@ announcements with read receipts, licences and training, and the staff workload 
 from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.dependencies import get_db, get_hospital_id, require_permission
-from app.core.security import STAFF_ROLES
+from app.core.dependencies import get_current_user, get_db, get_hospital_id, require_permission
+from app.core.security import STAFF_ROLES, has_permissions
 from app.models.assignment import Assignment, AssignmentStatus
 from app.models.consultation import Consultation
+from app.models.department import Department
+from app.models.hospital import Hospital
 from app.models.operations import (Announcement, AnnouncementRead, LeaveRequest, Shift, ShiftSwap,
                                    StaffCredential, Task)
 from app.models.user import User
 from app.services.audit_service import AuditService
 from app.services.notification_service import admin_ids, notify
 from app.services.ops_common import display_name, me, new_id, parse_date, staff_member, today, utcnow
+from app.utils.credential_pdf import build_credential_document, build_credentials_record
 
 router = APIRouter(tags=["operations: staff"])
 
@@ -693,6 +696,68 @@ def add_credential(payload: CredentialIn, db: Session = Depends(get_db),
     AuditService.log_for_user(db, current_user, "CREDENTIAL_ADDED", "/credentials", "POST",
                               f"{c.credential_id} for {person.user_id}")
     return _credential_out(c)
+
+
+def _staff_card(db: Session, person: User) -> dict:
+    dept = (db.query(Department).filter(Department.department_id == person.department_id).first()
+            if person.department_id else None)
+    return {"name": display_name(person), "role": person.role, "user_id": person.user_id,
+            "department": dept.name if dept else None, "phone": person.phone, "email": person.email}
+
+
+def _pdf(content: bytes, filename: str) -> Response:
+    return Response(content=content, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"})
+
+
+def _credentials_record_pdf(db: Session, current_user: dict, hospital_id: str, person: User) -> Response:
+    hospital = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
+    items = db.query(StaffCredential).filter(StaffCredential.hospital_id == hospital_id,
+                                             StaffCredential.user_id == person.user_id).all()
+    pdf = build_credentials_record(
+        hospital_name=hospital.name if hospital else "Hospital", hospital_address=hospital.address if hospital else None,
+        staff=_staff_card(db, person), credentials=sorted((_credential_out(c) for c in items), key=_credential_order),
+        prepared_by=display_name(me(db, current_user)))
+    AuditService.log_for_user(db, current_user, "CREDENTIALS_PDF", "/credentials", "GET", person.user_id)
+    return _pdf(pdf, f"{person.user_id}-licences-and-training.pdf")
+
+
+@router.get("/credentials/mine/pdf")
+def my_credentials_pdf(db: Session = Depends(get_db),
+                       current_user: dict = Depends(require_permission("credential.read.own")),
+                       hospital_id: str = Depends(get_hospital_id)):
+    """The signed-in staff member's own licences and training, as a PDF."""
+    return _credentials_record_pdf(db, current_user, hospital_id, me(db, current_user))
+
+
+@router.get("/credentials/staff/{user_id}/pdf")
+def staff_credentials_pdf(user_id: str, db: Session = Depends(get_db),
+                          current_user: dict = Depends(require_permission("credential.manage")),
+                          hospital_id: str = Depends(get_hospital_id)):
+    """Any staff member's licences and training, as a PDF (administrator)."""
+    return _credentials_record_pdf(db, current_user, hospital_id, staff_member(db, hospital_id, user_id))
+
+
+@router.get("/credentials/{credential_id}/pdf")
+def credential_pdf(credential_id: str, db: Session = Depends(get_db),
+                   current_user: dict = Depends(get_current_user),
+                   hospital_id: str = Depends(get_hospital_id)):
+    """One licence or training item as a one-page document: the holder's own, or any for an administrator."""
+    role = current_user.get("role")
+    if not has_permissions(role, "credential.read.own") and not has_permissions(role, "credential.manage"):
+        raise HTTPException(status_code=403, detail="You do not have permission to perform this action")
+    c = _credential(db, hospital_id, credential_id)
+    if c.user_id != current_user["user_id"] and not has_permissions(role, "credential.manage"):
+        raise HTTPException(status_code=404, detail="Record not found")
+    person = db.query(User).filter(User.user_id == c.user_id).first()
+    hospital = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
+    staff = _staff_card(db, person) if person else {"name": c.staff_name, "role": None, "user_id": c.user_id}
+    pdf = build_credential_document(
+        hospital_name=hospital.name if hospital else "Hospital", hospital_address=hospital.address if hospital else None,
+        staff=staff, credential=_credential_out(c), prepared_by=display_name(me(db, current_user)),
+        issued_here=bool(getattr(c, "course_id", None)))
+    AuditService.log_for_user(db, current_user, "CREDENTIAL_PDF", "/credentials", "GET", c.credential_id)
+    return _pdf(pdf, f"{c.credential_id}.pdf")
 
 
 def _credential(db: Session, hospital_id: str, credential_id: str) -> StaffCredential:

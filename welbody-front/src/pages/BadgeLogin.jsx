@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { AlertCircle } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import LoadingSpinner from '../components/LoadingSpinner'
-import AuthShell, { AuthAlert, authPrimaryBtn } from '../components/auth/AuthShell'
+import AuthShell, { AuthNotice, authPrimaryBtn } from '../components/auth/AuthShell'
 import CardPasswordStep from '../components/auth/CardPasswordStep'
 import { needsPassword, cardHolderName } from '../utils/badge'
 
@@ -52,7 +52,7 @@ export default function BadgeLogin() {
     <AuthShell heading={error ? 'ID card sign-in' : 'Signing you in…'}>
       {error ? (
         <>
-          <AuthAlert icon={AlertCircle}>{error}</AuthAlert>
+          <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
           <Link to="/login" className={authPrimaryBtn}>Go to sign in</Link>
         </>
       ) : (

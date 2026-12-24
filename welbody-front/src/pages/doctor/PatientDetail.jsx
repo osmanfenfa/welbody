@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown, Search, X, FileJson, Siren, NotebookPen, Paperclip, AlarmClock, ArrowRightLeft } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Plus, FileText, FlaskConical, Pill, UserRound, ClipboardList, Activity, Printer, FileDown, Search, X, FileJson, Siren, NotebookPen, Paperclip, AlarmClock, ArrowRightLeft } from 'lucide-react'
 import {
   getDoctorPatient, listConsultations, listLabRequests, listLabResults, listPrescriptions, listAssignments,
-  createConsultation, createLabRequests, createPrescription, getPatientReport, exportFhir,
+  createConsultation, createLabRequests, createPrescription, checkPrescription, getPatientReport, exportFhir,
 } from '../../api/doctors'
 import { getPatient, getPatientCard } from '../../api/patients'
 import { getAssignedPatient } from '../../api/nursing'
@@ -181,16 +181,33 @@ function LabRequestForm({ onSave, onCancel, saving, error }) {
 const ROUTES = ['oral', 'intravenous', 'intramuscular', 'subcutaneous', 'topical', 'inhalation', 'sublingual', 'rectal']
 const FREQUENCIES = ['once_daily', 'twice_daily', 'three_times_daily', 'four_times_daily', 'every_6_hours', 'every_8_hours', 'every_12_hours', 'as_needed']
 
-function PrescriptionForm({ onSave, onCancel, saving, error }) {
+function PrescriptionForm({ patientId, onSave, onCancel, saving, error }) {
   const [drugs, setDrugs] = useState([])
   const [f, setF] = useState({ medication_name: '', dose: '', route: 'oral', frequency: 'three_times_daily', duration: '', total_quantity: '', clinical_indication: '', special_instructions: '' })
+  const [safety, setSafety] = useState({ name: '', warnings: [] })
+  const [reason, setReason] = useState('')
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }))
   useEffect(() => { getFormulary().then(r => setDrugs(r.data.drugs || [])).catch(() => {}) }, [])
   const match = drugs.find(d => d.name.toLowerCase() === f.medication_name.trim().toLowerCase())
   const stock = !f.medication_name ? null : match ? (match.in_stock ? ['In stock', 'text-green-600'] : ['Out of stock', 'text-orange-600']) : ['Not stocked', 'text-slate-400']
 
+  // Allergy and interaction check as the medicine is chosen (a short pause after typing).
+  const name = f.medication_name.trim()
+  useEffect(() => {
+    if (name.length < 3) return undefined
+    let live = true
+    const timer = setTimeout(() => {
+      checkPrescription(patientId, { medication_name: name, drug_generic_name: match?.generic_name || undefined })
+        .then(r => { if (live) setSafety({ name, warnings: r.data.warnings || [] }) })
+        .catch(() => {})
+    }, 450)
+    return () => { live = false; clearTimeout(timer) }
+  }, [patientId, name, match?.generic_name])
+  const warnings = safety.name === name ? safety.warnings : []
+  const serious = warnings.some(w => w.severity === 'high')
+
   return (
-    <form onSubmit={e => { e.preventDefault(); onSave(f) }} className="space-y-4">
+    <form onSubmit={e => { e.preventDefault(); const body = { ...f, drug_generic_name: match?.generic_name || undefined }; onSave(serious ? { ...body, override_reason: reason } : body) }} className="space-y-4">
       <FormError error={error} />
       <FormGrid>
         <FormField label="Medication" required full>
@@ -201,7 +218,23 @@ function PrescriptionForm({ onSave, onCancel, saving, error }) {
           <datalist id="formulary">
             {drugs.map(d => <option key={d.name} value={d.name}>{[d.strength, d.formulation].filter(Boolean).join(' · ')}</option>)}
           </datalist>
+          {warnings.length > 0 && (
+            <ul className="mt-2 space-y-1" aria-live="polite">
+              {warnings.map((w, i) => (
+                <li key={i} className={`flex items-start gap-1.5 text-sm ${w.severity === 'high' ? 'font-bold text-red-600' : 'font-medium text-amber-700'}`}>
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{w.kind === 'allergy' ? 'Allergy' : w.kind === 'interaction' ? 'Interaction' : 'Duplicate'}: {w.message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </FormField>
+        {serious && (
+          <FormField label="Reason for prescribing despite the warning" required full>
+            <textarea className="input min-h-[4rem]" value={reason} onChange={e => setReason(e.target.value)} required minLength={5}
+              placeholder="e.g. allergy was a mild rash in childhood; benefit outweighs risk; patient monitored" />
+          </FormField>
+        )}
         <FormField label="Dose" required><input className="input" value={f.dose} onChange={set('dose')} required placeholder="500mg" /></FormField>
         <FormField label="Route">
           <select className="input capitalize" value={f.route} onChange={set('route')}>{ROUTES.map(r => <option key={r} value={r}>{r}</option>)}</select>
@@ -214,7 +247,7 @@ function PrescriptionForm({ onSave, onCancel, saving, error }) {
         <FormField label="Indication"><input className="input" value={f.clinical_indication} onChange={set('clinical_indication')} /></FormField>
         <FormField label="Instructions" full><input className="input" value={f.special_instructions} onChange={set('special_instructions')} placeholder="e.g. after meals" /></FormField>
       </FormGrid>
-      <FormActions saving={saving} onCancel={onCancel} label="Prescribe" />
+      <FormActions saving={saving} onCancel={onCancel} label={serious ? 'Prescribe anyway' : 'Prescribe'} />
     </form>
   )
 }
@@ -366,7 +399,7 @@ export default function PatientDetail() {
                   {patient.date_of_birth && <span>DOB: {patient.date_of_birth}</span>}
                   {patient.phone && <span>{patient.phone}</span>}
                 </div>
-                {patient.allergies && <p className="mt-1 text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded inline-block">⚠ Allergies: {patient.allergies}</p>}
+                {patient.allergies && <p className="mt-1 text-sm font-semibold text-red-600">⚠ Allergies: {patient.allergies}</p>}
               </div>
             </div>
             <div className="flex flex-wrap gap-2 shrink-0">
@@ -440,7 +473,7 @@ export default function PatientDetail() {
       <Modal open={!!modal} onClose={() => setModal(null)} title={MODAL_TITLES[modal]} size="lg">
         {modal === 'consultation' && <ConsultationForm onSave={handleSave} onCancel={() => setModal(null)} saving={saving} error={formError} />}
         {modal === 'lab' && <LabRequestForm onSave={handleSave} onCancel={() => setModal(null)} saving={saving} error={formError} />}
-        {modal === 'prescription' && <PrescriptionForm onSave={handleSave} onCancel={() => setModal(null)} saving={saving} error={formError} />}
+        {modal === 'prescription' && <PrescriptionForm patientId={id} onSave={handleSave} onCancel={() => setModal(null)} saving={saving} error={formError} />}
         {modal === 'assign' && <AssignmentForm patientId={id} onSave={handleSave} onCancel={() => setModal(null)} saving={saving} error={formError} />}
       </Modal>
     </div>

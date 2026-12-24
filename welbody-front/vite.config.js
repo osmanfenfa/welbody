@@ -12,7 +12,7 @@ const proxyRoutes = [
   '/inventory', '/appointments', '/departments',
   '/directory', '/care-assignments', '/feedback', '/fhir', '/records',
   '/rota', '/leave', '/announcements', '/credentials', '/workload', '/wards',
-  '/handover', '/tasks', '/notifications', '/free-care', '/stock', '/equipment',
+  '/handover', '/tasks', '/notifications', '/free-care', '/stock', '/equipment', '/training', '/push', '/support',
 ]
 
 // Some app pages share a prefix with the API (/admin/users, /appointments, ...).
@@ -43,8 +43,10 @@ function contentSecurityPolicy(apiUrl) {
     "script-src 'self'",
     "style-src 'self' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: blob:",
-    `connect-src 'self'${api ? ' ' + api : ''}`,
+    // Training videos and pictures come from Cloudinary; uploads go straight to it.
+    "img-src 'self' data: blob: https://res.cloudinary.com",
+    "media-src 'self' blob: https://res.cloudinary.com",
+    `connect-src 'self'${api ? ' ' + api : ''} https://api.cloudinary.com`,
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",

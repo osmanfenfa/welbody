@@ -1,8 +1,9 @@
 // Licences, professional registrations and training: the admin records them; everyone
 // sees their own; alerts go out before anything expires.
 import { useEffect, useState } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { addCredential, allCredentials, deleteCredential, myCredentials, updateCredential } from '../../api/ops'
+import { Download, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
+import { addCredential, allCredentials, credentialPdf, deleteCredential, myCredentials, myCredentialsPdf,
+  staffCredentialsPdf, updateCredential } from '../../api/ops'
 import { listStaff } from '../../api/directory'
 import { useAuth } from '../../contexts/AuthContext'
 import { FormError } from '../../components/form'
@@ -11,6 +12,7 @@ import { LoadError, Pill, Stat, Table } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
 import { attempt, useApi } from '../../utils/useApi'
 import { fmtDate } from '../../utils/dates'
+import { blobErrorMessage, downloadBlob } from '../../utils/files'
 
 const STATE_TONE = { Expired: 'red', 'Expires soon': 'amber', Valid: 'green', 'No expiry': 'slate' }
 const KINDS = ['Licence', 'Registration', 'Training', 'Certificate']
@@ -68,9 +70,21 @@ export default function Credentials() {
   const [editing, setEditing] = useState(null)
   const [filter, setFilter] = useState('')
   const [actionError, setActionError] = useState('')
+  const [person, setPerson] = useState('')
+  const [busy, setBusy] = useState('')
   if (loading) return <PageLoader />
   const rows = (data?.credentials || []).filter(c => !filter || c.state === filter)
   const s = data?.summary
+  const people = [...new Map((data?.credentials || []).map(c => [c.user_id, c.staff_name])).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]))
+
+  // PDFs download as files; errors in a blob response are read back out as text.
+  const download = async (key, request, name) => {
+    setBusy(key); setActionError('')
+    try { downloadBlob(await request(), name) }
+    catch (err) { setActionError(await blobErrorMessage(err, 'Download failed')) }
+    finally { setBusy('') }
+  }
 
   return (
     <div className="mx-auto max-w-5xl space-y-3">
@@ -84,8 +98,30 @@ export default function Credentials() {
           ))}
         </div>
       )}
-      {manage && <div className="flex justify-end"><button type="button" className="btn-primary" onClick={() => setEditing(EMPTY)}><Plus className="h-4 w-4" aria-hidden="true" />Add</button></div>}
-      <Table head={[...(manage ? ['Staff'] : []), 'Licence / training', 'Expires', 'Status', ...(manage ? [''] : [])]}
+      <div className="flex flex-wrap items-end justify-end gap-2">
+        {manage ? (
+          <>
+            <div className="min-w-[12rem] flex-1 sm:flex-none">
+              <label className="label" htmlFor="cr-person">Staff record (PDF)</label>
+              <select id="cr-person" className="input" value={person} onChange={e => setPerson(e.target.value)}>
+                <option value="">Choose a staff member</option>
+                {people.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </div>
+            <button type="button" className="btn-secondary" disabled={!person || busy === 'person'}
+              onClick={() => download('person', () => staffCredentialsPdf(person), `${person}-licences-and-training.pdf`)}>
+              <Download className="h-4 w-4" aria-hidden="true" />Download PDF
+            </button>
+            <button type="button" className="btn-primary" onClick={() => setEditing(EMPTY)}><Plus className="h-4 w-4" aria-hidden="true" />Add</button>
+          </>
+        ) : (
+          <button type="button" className="btn-secondary" disabled={busy === 'mine'}
+            onClick={() => download('mine', myCredentialsPdf, 'my-licences-and-training.pdf')}>
+            <Download className="h-4 w-4" aria-hidden="true" />Download my record (PDF)
+          </button>
+        )}
+      </div>
+      <Table head={[...(manage ? ['Staff'] : []), 'Licence / training', 'Expires', 'Status', '']}
         empty={rows.length ? null : manage ? 'Nothing recorded yet.' : 'The admin has not recorded any licences or training for you yet.'}>
         {rows.map(c => (
           <tr key={c.credential_id}>
@@ -93,14 +129,19 @@ export default function Credentials() {
             <td className="table-td">{c.name}<span className="block text-[11px] text-slate-400">{c.kind}{c.number ? ` · ${c.number}` : ''}</span></td>
             <td className="table-td whitespace-nowrap">{c.expires_on ? fmtDate(c.expires_on) : '—'}<span className="block text-[11px] text-slate-400">{left(c)}</span></td>
             <td className="table-td"><Pill tone={STATE_TONE[c.state]}>{c.state}</Pill></td>
-            {manage && (
-              <td className="table-td whitespace-nowrap text-right">
+            <td className="table-td whitespace-nowrap text-right">
+                <button type="button" className="btn-ghost px-2" aria-label={`Download ${c.name} as PDF`} title="Download PDF"
+                  disabled={busy === c.credential_id}
+                  onClick={() => download(c.credential_id, () => credentialPdf(c.credential_id), `${c.credential_id}.pdf`)}>
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                </button>
+                {manage && (<>
                 <button type="button" className="btn-ghost px-2" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}><Pencil className="h-4 w-4" aria-hidden="true" /></button>
                 <button type="button" className="btn-ghost px-2 text-red-600" aria-label={`Delete ${c.name}`} onClick={async () => {
                   if (window.confirm(`Delete ${c.name} for ${c.staff_name}?`) && await attempt(() => deleteCredential(c.credential_id), setActionError)) reload()
                 }}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
-              </td>
-            )}
+                </>)}
+            </td>
           </tr>
         ))}
       </Table>

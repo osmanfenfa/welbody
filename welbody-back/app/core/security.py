@@ -39,7 +39,7 @@ _EVERYONE = [
 # Every clinical and support account (not ADMIN): they send complaints/suggestions to the admin,
 # clock in and out, ask for shift swaps and leave, and see their own licences and training.
 _EVERY_STAFF_MEMBER = [*_EVERYONE, "feedback.create", "rota.clock", "rota.swap.request", "leave.request",
-                       "credential.read.own"]
+                       "credential.read.own", "training.take"]
 
 ROLE_PERMISSIONS: Dict[str, list[str]] = {
     "ADMIN": [
@@ -74,6 +74,8 @@ ROLE_PERMISSIONS: Dict[str, list[str]] = {
         "leave.manage",
         "announcement.manage",
         "credential.manage",
+        "training.manage",
+        "hospital.manage",
         "workload.read",
         "ward.read",
         "ward.manage",

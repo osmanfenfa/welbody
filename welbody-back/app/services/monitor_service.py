@@ -48,11 +48,11 @@ def _over(key: str, threshold: int, window_seconds: int) -> bool:
 def raise_alert(hospital_id: Optional[str], kind: str, severity: str, message: str, details: Optional[dict] = None) -> None:
     event = {"hospital_id": hospital_id, "kind": kind, "severity": severity, "message": message, "details": details}
     offsite.alert(event)
-    from app.db.session import SessionLocal
+    from app.db.session import AuditSessionLocal
     from app.db.tenant import system_access
     from app.models.security_alert import SecurityAlert
 
-    db = SessionLocal()
+    db = AuditSessionLocal()
     try:
         with system_access(db):
             db.add(SecurityAlert(

@@ -267,7 +267,7 @@ def test_admin_exports_excel_and_csv_without_secrets(client, hospital_b, ward):
     r = client.get("/admin/export", headers=ward["admin"], params={"format": "xlsx"})
     assert r.status_code == 200, r.text
     wb = load_workbook(io.BytesIO(r.content))
-    assert {"Summary", "Patients", "Staff", "Prescriptions", "Audit Logs"} <= set(wb.sheetnames)
+    assert {"Summary", "Patients", "Staff", "Prescriptions", "Audit log", "Data dictionary"} <= set(wb.sheetnames)
     patients = list(wb["Patients"].values)
     assert patients[0][0] == "Patient ID" and patients[1][0] == ward["patient_id"] and len(patients) == 2
     staff_headers = [h.lower() for h in next(wb["Staff"].values)]
@@ -278,7 +278,7 @@ def test_admin_exports_excel_and_csv_without_secrets(client, hospital_b, ward):
     assert rows[1][0] == ward["patient_id"]
 
     many = client.get("/admin/export", headers=ward["admin"], params={"format": "csv", "datasets": "patients,staff"})
-    assert set(zipfile.ZipFile(io.BytesIO(many.content)).namelist()) == {"patients.csv", "staff.csv"}
+    assert set(zipfile.ZipFile(io.BytesIO(many.content)).namelist()) == {"README.txt", "patients.csv", "staff.csv"}
 
     # Hospital B's export holds none of hospital A's patients.
     other = load_workbook(io.BytesIO(client.get("/admin/export", headers=hospital_b.admin).content))

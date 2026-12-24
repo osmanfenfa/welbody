@@ -122,6 +122,8 @@ class StaffCredential(Base):
     issued_on = Column(String(10), nullable=True)
     expires_on = Column(String(10), nullable=True, index=True)
     notes = Column(Text, nullable=True)
+    # Set when the record comes from a training course finished in Welbody (migration 0009).
+    course_id = Column(String(50), nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
 

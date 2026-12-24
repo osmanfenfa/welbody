@@ -19,11 +19,13 @@ from app.models.triage import Triage
 from app.models.user import User
 from app.schemas.consultation import ConsultationCreateRequest, ConsultationResponse
 from app.schemas.lab import LabRequestBatchCreateRequest, LabRequestCreateRequest, LabRequestResponse, LabResultResponse
-from app.schemas.prescription import PrescriptionCreateRequest, PrescriptionResponse
+from app.schemas.prescription import PrescriptionCheckRequest, PrescriptionCreateRequest, PrescriptionResponse
 from app.core.clinical_forms import triage_colour
-from app.services import access_service, assignment_service, monitor_service, record_service
+from app.services import access_service, assignment_service, drug_safety, monitor_service, record_service
 from app.services.audit_service import AuditService
-from app.utils.pdf_generator import generate_patient_report_pdf
+from app.models.operations import FreeCareEnrolment
+from app.services.export_service import ROLE_LABELS
+from app.utils.report_pdf import build_patient_report
 
 router = APIRouter(prefix="/doctor", tags=["doctor"])
 
@@ -502,6 +504,30 @@ def list_assignments(
         .all()
     )
 
+def _safety_warnings(db: Session, patient, medicine: str, generic: Optional[str]) -> list:
+    """Allergy, interaction and duplicate warnings for prescribing this medicine to this patient."""
+    since = datetime.utcnow() - timedelta(days=60)
+    current = [(p.medication_name, p.drug_generic_name) for p in db.query(Prescription).filter(
+        Prescription.patient_id == patient.patient_id,
+        Prescription.status.in_([PrescriptionStatus.ISSUED, PrescriptionStatus.DISPENSED]),
+        Prescription.prescribed_date >= since)]
+    return drug_safety.check(medicine, generic, drug_safety.allergy_list(patient.allergies), current)
+
+
+@router.post("/patients/{patient_id}/prescriptions/check")
+def check_prescription(
+    patient_id: str,
+    payload: PrescriptionCheckRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("prescription.create")),
+    hospital_id: str = Depends(get_hospital_id),
+):
+    """Warnings before prescribing (shown in the form as the medicine is chosen)."""
+    patient = _open_patient(db, patient_id, hospital_id, current_user)
+    return {"warnings": [w.as_dict() for w in _safety_warnings(db, patient, payload.medication_name,
+                                                               payload.drug_generic_name)]}
+
+
 @router.post("/patients/{patient_id}/prescriptions", response_model=PrescriptionResponse, status_code=status.HTTP_201_CREATED)
 def create_prescription(
     patient_id: str,
@@ -510,8 +536,19 @@ def create_prescription(
     current_user: dict = Depends(require_permission("prescription.create")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    _open_patient(db, patient_id, hospital_id, current_user)
+    patient = _open_patient(db, patient_id, hospital_id, current_user)
     doctor_name, doctor_specialty, doctor_id = _doctor_profile(db, current_user)
+    warnings = _safety_warnings(db, patient, payload.medication_name, payload.drug_generic_name)
+    serious = [w for w in warnings if w.severity == "high"]
+    reason = (payload.override_reason or "").strip()
+    if serious and len(reason) < 5:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={
+            "message": "Safety warning: check before prescribing. To go on, give the reason.",
+            "code": "prescription_safety", "warnings": [w.as_dict() for w in warnings]})
+    precautions = payload.precautions
+    if serious:
+        note = "Prescribed despite warning: " + " | ".join(w.message for w in serious) + f" Reason: {reason}"
+        precautions = f"{precautions}\n{note}" if precautions else note
     prescription = Prescription(
         prescription_id=_generate_id(db, Prescription.prescription_id, "PRX"),
         patient_id=patient_id,
@@ -536,13 +573,16 @@ def create_prescription(
         clinical_indication=payload.clinical_indication,
         contraindications=payload.contraindications,
         side_effects=payload.side_effects,
-        precautions=payload.precautions,
+        precautions=precautions,
         status=PrescriptionStatus.ISSUED,
         expiry_date=payload.expiry_date,
     )
     db.add(prescription)
     db.commit()
     db.refresh(prescription)
+    if serious:
+        AuditService.log_for_user(db, current_user, "PRESCRIPTION_SAFETY_OVERRIDE", f"/doctor/patients/{patient_id}/prescriptions",
+                                  "POST", f"{prescription.prescription_id}: {reason[:200]}")
     return prescription
 
 @router.get("/patients/{patient_id}/prescriptions", response_model=List[PrescriptionResponse])
@@ -576,16 +616,23 @@ def patient_report(
         return db.query(model).filter(model.patient_id == patient_id, model.hospital_id == hospital_id) \
             .order_by(order_col.desc()).all()
 
-    pdf = generate_patient_report_pdf(
+    today = datetime.utcnow().date().isoformat()
+    free_care = sorted({e.programme for e in db.query(FreeCareEnrolment).filter(
+        FreeCareEnrolment.patient_id == patient_id, FreeCareEnrolment.hospital_id == hospital_id,
+        FreeCareEnrolment.status == "Active") if not e.valid_until or e.valid_until >= today})
+    pdf = build_patient_report(
         hospital_name=hospital.name if hospital else "Hospital",
+        hospital_address=hospital.address if hospital else None,
         patient=patient,
-        triage=_parse_triage(_latest_triage(db, patient_id)),
+        record=record_service.full_record(db, current_user, patient),
         consultations=rows(Consultation, Consultation.consultation_date),
-        lab_results=rows(LabResult, LabResult.result_date),
         lab_requests=rows(LabRequest, LabRequest.requested_date),
+        lab_results=rows(LabResult, LabResult.result_date),
         prescriptions=rows(Prescription, Prescription.prescribed_date),
         assignments=rows(Assignment, Assignment.assigned_date),
-        generated_by=doctor_name,
+        free_care=free_care,
+        author_name=doctor_name,
+        author_role=ROLE_LABELS.get(current_user.get("role"), "Doctor"),
     )
     AuditService.log_for_user(db, current_user, "PATIENT_REPORT_GENERATED", f"/doctor/patients/{patient_id}/report",
                               "GET", f"Medical report for {patient_id}")

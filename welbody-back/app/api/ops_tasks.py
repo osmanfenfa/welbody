@@ -2,11 +2,15 @@
 from datetime import datetime, timedelta
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_db, get_hospital_id, require_permission
+from app.core.config import settings
+from app.core.dependencies import get_current_user, get_db, get_hospital_id, require_permission
+from app.db.tenant import system_access
+from app.models.push import PushSubscription
+from app.services import push_service
 from app.core.security import has_permissions
 from app.models.operations import Notification, Task
 from app.models.patient import Patient
@@ -128,6 +132,70 @@ def task_cancel(task_id: str, db: Session = Depends(get_db),
 def _notification_out(n: Notification) -> dict:
     return {"notification_id": n.notification_id, "kind": n.kind, "title": n.title, "body": n.body, "link": n.link,
             "created_at": n.created_at, "read_at": n.read_at}
+
+
+# ------------------------------------------------------------------ alerts while the app is closed
+
+@router.get("/push/config")
+def push_config(current_user: dict = Depends(require_permission("notification.read"))):
+    return {"enabled": push_service.enabled(), "public_key": settings.VAPID_PUBLIC_KEY or None}
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=20, max_length=200)
+    auth: str = Field(min_length=8, max_length=100)
+
+
+class PushSubscribeIn(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=2000)
+    keys: PushKeys
+
+
+@router.post("/push/subscribe", status_code=status.HTTP_201_CREATED)
+def push_subscribe(payload: PushSubscribeIn, request: Request, db: Session = Depends(get_db),
+                   current_user: dict = Depends(require_permission("notification.read")),
+                   hospital_id: str = Depends(get_hospital_id)):
+    """This device receives this person's alerts while the app is closed."""
+    if not payload.endpoint.startswith("https://"):
+        raise HTTPException(status_code=422, detail="Not a push service address")
+    key = push_service.endpoint_hash(payload.endpoint)
+    # A device address belongs to one browser. If that browser was last registered in another
+    # hospital, row-level security hides the old row: remove it (it only says where to send
+    # alerts) so this hospital's row can take its place.
+    with system_access(db):
+        db.query(PushSubscription).filter(PushSubscription.endpoint_hash == key,
+                                          PushSubscription.hospital_id != hospital_id).delete(synchronize_session=False)
+    sub = db.query(PushSubscription).filter(PushSubscription.endpoint_hash == key).first()
+    if not sub:
+        sub = PushSubscription(hospital_id=hospital_id, endpoint_hash=key, endpoint=payload.endpoint,
+                               user_id=current_user["user_id"], p256dh=payload.keys.p256dh, auth=payload.keys.auth)
+        db.add(sub)
+    sub.user_id, sub.p256dh, sub.auth = current_user["user_id"], payload.keys.p256dh, payload.keys.auth
+    sub.user_agent = (request.headers.get("user-agent") or "")[:200] or None
+    db.commit()
+    return {"subscribed": True}
+
+
+class PushUnsubscribeIn(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=2000)
+
+
+@router.post("/push/unsubscribe")
+def push_unsubscribe(payload: PushUnsubscribeIn, db: Session = Depends(get_db),
+                     current_user: dict = Depends(require_permission("notification.read")),
+                     hospital_id: str = Depends(get_hospital_id)):
+    db.query(PushSubscription).filter(PushSubscription.endpoint_hash == push_service.endpoint_hash(payload.endpoint),
+                                      PushSubscription.user_id == current_user["user_id"]).delete()
+    db.commit()
+    return {"subscribed": False}
+
+
+@router.get("/support")
+def support(current_user: dict = Depends(get_current_user)):
+    """Where staff get help (shown on the Help page)."""
+    digits = "".join(ch for ch in settings.SUPPORT_WHATSAPP if ch.isdigit())
+    return {"whatsapp": settings.SUPPORT_WHATSAPP or None, "whatsapp_link": f"https://wa.me/{digits}" if digits else None,
+            "email": settings.SUPPORT_EMAIL or None}
 
 
 @router.get("/notifications")

@@ -14,6 +14,8 @@
   body { @apply bg-slate-50 text-slate-900 font-sans antialiased; -webkit-tap-highlight-color: transparent; }
   /* Installed app: no pull-to-refresh bounce or text selection on controls. */
   html, body { overscroll-behavior-y: none; }
+  /* Keep room for the scrollbar so pages do not shift sideways when it appears. */
+  html { scrollbar-gutter: stable; }
   button, [role="tab"], nav a { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
   /* A clear ring for keyboard users on links, rows and other custom controls. */
   a:focus-visible, [role="button"]:focus-visible, [tabindex]:focus-visible, summary:focus-visible {

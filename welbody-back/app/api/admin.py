@@ -3,6 +3,9 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.core import password_policy, rate_limit
@@ -26,7 +29,7 @@ from app.schemas.admin import (
 from app.db.tenant import system_access
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService, utcnow
-from app.services import login_flow, photo_service
+from app.services import login_flow, photo_service, staff_import_service
 from app.utils.auth_utils import hash_password
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -100,6 +103,44 @@ def get_role_permissions(current_user: dict = Depends(require_permission("admin.
     return {"roles": ROLE_PERMISSIONS}
 
 
+class HospitalDetails(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    address: Optional[str] = Field(default=None, max_length=500)
+    phone: Optional[str] = Field(default=None, max_length=50)
+    email: Optional[EmailStr] = None
+
+
+def _hospital_json(h: Hospital) -> dict:
+    return {"hospital_id": h.hospital_id, "name": h.name, "address": h.address, "phone": h.phone, "email": h.email}
+
+
+@router.get("/hospital")
+def get_hospital_details(db: Session = Depends(get_db),
+                         current_user: dict = Depends(require_permission("hospital.manage")),
+                         hospital_id: str = Depends(get_hospital_id)):
+    """The hospital's name and contact details, printed on reports, ID cards and certificates."""
+    h = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
+    if not h:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hospital not found")
+    return _hospital_json(h)
+
+
+@router.put("/hospital")
+def update_hospital_details(payload: HospitalDetails, db: Session = Depends(get_db),
+                            current_user: dict = Depends(require_permission("hospital.manage")),
+                            hospital_id: str = Depends(get_hospital_id)):
+    h = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
+    if not h:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hospital not found")
+    h.name = payload.name.strip()
+    h.address = (payload.address or "").strip() or None
+    h.phone = (payload.phone or "").strip() or None
+    h.email = payload.email or None
+    db.commit()
+    AuditService.log_for_user(db, current_user, "HOSPITAL_UPDATED", "/admin/hospital", "PUT", "Updated hospital details")
+    return _hospital_json(h)
+
+
 @router.get("/users", response_model=AdminUserListResponse)
 def list_users(
     skip: int = Query(0, ge=0),
@@ -151,6 +192,49 @@ def create_staff_user(
     AuditService.log_for_user(db, current_user, "USER_CREATED", "/admin/users", "POST",
                               f"Created user {new_user.user_id} role={role}")
     return new_user
+
+
+@router.get("/staff-import/template")
+def staff_import_template(
+    format: str = Query("xlsx", pattern="^(xlsx|csv)$"),
+    current_user: dict = Depends(require_permission("admin.user.create")),
+):
+    data = staff_import_service.template(format)
+    media = "text/csv; charset=utf-8" if format == "csv" else \
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return Response(content=data, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="staff-template.{format}"'})
+
+
+@router.post("/staff-import")
+async def staff_import(
+    request: Request,
+    dry_run: bool = True,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("admin.user.create")),
+    hospital_id: str = Depends(get_hospital_id),
+):
+    """Add many staff from an .xlsx or .csv file sent as the raw request body.
+
+    dry_run=true (default) only checks the file. dry_run=false creates the accounts that
+    passed and returns each one's temporary password, once (never stored in readable form).
+    """
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > staff_import_service.MAX_BYTES:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="The file is larger than 2 MB.")
+    analysis = await run_in_threadpool(staff_import_service.analyse, db, hospital_id, bytes(body))
+    result = staff_import_service.public(analysis)
+    if not dry_run:
+        if not analysis["summary"]["create"]:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No valid rows to import.")
+        result["created"] = await run_in_threadpool(staff_import_service.apply, db, hospital_id, analysis)
+        AuditService.log_for_user(db, current_user, "STAFF_IMPORT", "/admin/staff-import", "POST",
+                                  f"Bulk upload: {len(result['created'])} accounts created")
+    response = JSONResponse(content=jsonable_encoder(result))
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get("/users/{user_id}", response_model=AdminUserResponse)

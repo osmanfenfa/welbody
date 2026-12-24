@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Plus, Edit, Trash2, Building2 } from 'lucide-react'
+import { Plus, Edit, Trash2, Building2, Hospital } from 'lucide-react'
 import { listDepartments, createDepartment, updateDepartment, deleteDepartment } from '../../api/departments'
+import { getHospital, updateHospital } from '../../api/admin'
 import Modal from '../../components/Modal'
 import Badge from '../../components/Badge'
 import { PageLoader } from '../../components/LoadingSpinner'
@@ -24,6 +25,54 @@ function DeptForm({ initial, onSave, onCancel, loading, error }) {
       </FormGrid>
       <FormActions saving={loading} onCancel={onCancel} />
     </form>
+  )
+}
+
+// Name and contact details printed on patient reports, ID cards and certificates.
+function HospitalDetails() {
+  const [f, setF] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    getHospital().then(r => setF(Object.fromEntries(Object.entries(r.data).map(([k, v]) => [k, v ?? '']))))
+      .catch(e => setError(errorMessage(e, 'Could not load the hospital details')))
+  }, [])
+  const set = k => e => { setSaved(false); setF(p => ({ ...p, [k]: e.target.value })) }
+  const save = async (e) => {
+    e.preventDefault()
+    setSaving(true); setError(''); setSaved(false)
+    try {
+      const r = await updateHospital({ name: f.name, address: f.address, phone: f.phone, email: f.email || null })
+      setF(Object.fromEntries(Object.entries(r.data).map(([k, v]) => [k, v ?? ''])))
+      setSaved(true)
+    } catch (err) {
+      setError(errorMessage(err, 'Could not save'))
+    } finally { setSaving(false) }
+  }
+  return (
+    <section className="card p-5 mb-6" aria-labelledby="hospital-details">
+      <div className="flex items-center gap-2 mb-1">
+        <Hospital className="h-5 w-5 text-primary-600" aria-hidden="true" />
+        <h2 id="hospital-details" className="font-semibold text-slate-900">Hospital details</h2>
+      </div>
+      <p className="text-sm text-slate-500 mb-4">Printed on patient reports, ID cards and certificates.</p>
+      {!f ? (error ? <FormError error={error} /> : <PageLoader />) : (
+        <form onSubmit={save} className="space-y-4">
+          <FormError error={error} />
+          <FormGrid>
+            <Field label="Hospital name" required><input className="input" value={f.name} onChange={set('name')} required minLength={2} maxLength={200} /></Field>
+            <Field label="Phone"><input className="input" type="tel" value={f.phone} onChange={set('phone')} maxLength={50} placeholder="+232 76 000 000" /></Field>
+            <Field label="Email"><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
+            <Field label="Address" full><input className="input" value={f.address} onChange={set('address')} maxLength={500} placeholder="Street, town, district" /></Field>
+          </FormGrid>
+          <div className="flex items-center justify-end gap-3">
+            {saved && <span className="text-sm font-medium text-green-700" role="status">Saved</span>}
+            <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save details'}</button>
+          </div>
+        </form>
+      )}
+    </section>
   )
 }
 
@@ -61,6 +110,7 @@ export default function AdminDepartments() {
 
   return (
     <div>
+      <HospitalDetails />
       <div className="flex justify-end mb-6">
         <button onClick={() => openModal({ mode: 'create' })} className="btn-primary">
           <Plus className="h-4 w-4" /> Add Department

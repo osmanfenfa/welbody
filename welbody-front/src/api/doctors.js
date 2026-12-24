@@ -9,6 +9,7 @@ export const createLabRequests      = (pid, d) => client.post(`/doctor/patients/
 export const listLabRequests        = (pid) => client.get(`/doctor/patients/${pid}/lab-requests`)
 export const listLabResults         = (pid) => client.get(`/doctor/patients/${pid}/lab-results`)
 export const createPrescription     = (pid, d) => client.post(`/doctor/patients/${pid}/prescriptions`, d)
+export const checkPrescription      = (pid, d) => client.post(`/doctor/patients/${pid}/prescriptions/check`, d)
 export const listPrescriptions      = (pid) => client.get(`/doctor/patients/${pid}/prescriptions`)
 export const createAssignment       = (pid, d) => client.post(`/doctor/patients/${pid}/assignments`, d)
 export const listAssignments        = (pid) => client.get(`/doctor/patients/${pid}/assignments`)

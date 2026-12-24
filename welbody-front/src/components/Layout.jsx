@@ -37,6 +37,8 @@ const titles = [
   ['/leave', 'nav.leave'],
   ['/announcements', 'nav.announcements'],
   ['/credentials', 'nav.credentials'],
+  ['/training', 'nav.training'],
+  ['/help', 'nav.help'],
   ['/workload', 'nav.workload'],
   ['/wards', 'nav.wards'],
   ['/handover', 'nav.handover'],

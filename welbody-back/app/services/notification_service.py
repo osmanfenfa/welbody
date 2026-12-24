@@ -18,6 +18,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.operations import Equipment, Notification, StaffCredential, Task
+from app.models.training import TrainingCourse, TrainingEnrolment
+from app.models.appointment import Appointment, AppointmentStatus
+from app.models.hospital import Hospital
+from app.models.patient import Patient
+from app.services import push_service, sms_service
 from app.models.triage import Triage
 from app.models.user import User
 from app.services.ops_common import new_id, utcnow
@@ -42,6 +47,7 @@ def notify(db: Session, hospital_id: str, user_ids: Iterable[Optional[str]], kin
     for uid in ids:
         db.add(Notification(notification_id=new_id("NTF"), hospital_id=hospital_id, user_id=uid, kind=kind,
                             title=title[:200], body=body, link=link, dedupe_key=dedupe))
+    push_service.queue(db, hospital_id, ids, title[:200], body, link)
     return len(ids)
 
 
@@ -118,6 +124,40 @@ def sweep(db: Session, hospital_id: str) -> None:
                             dedupe=f"cred:{c.credential_id}:{c.expires_on}:{window}")
             added += notify(db, hospital_id, admins, "credential", title, body, "/credentials",
                             dedupe=f"cred:{c.credential_id}:{c.expires_on}:{window}")
+
+    # Training due within a few days, or overdue: a reminder to the person.
+    remind_by = (now.date() + timedelta(days=settings.TRAINING_REMIND_DAYS)).isoformat()
+    open_training = db.query(TrainingEnrolment, TrainingCourse.title).join(
+        TrainingCourse, TrainingCourse.course_id == TrainingEnrolment.course_id).filter(
+        TrainingEnrolment.hospital_id == hospital_id, TrainingEnrolment.completed_at.is_(None),
+        TrainingEnrolment.due_on.isnot(None), TrainingEnrolment.due_on <= remind_by,
+        TrainingCourse.status == "Published").all()
+    for e, title in open_training:
+        overdue = e.due_on < today
+        added += notify(db, hospital_id, [e.user_id], "training",
+                        f"{'Training overdue' if overdue else 'Training due soon'}: {title}",
+                        f"{'Was due' if overdue else 'Due'} {e.due_on}", f"/training/{e.course_id}",
+                        dedupe=f"train:{e.enrolment_id}:{'overdue' if overdue else 'soon'}")
+
+    # Appointment reminders to patients by SMS (once each), when SMS is set up.
+    if settings.APPOINTMENT_REMINDER_HOURS > 0 and sms_service.enabled():
+        soon = now + timedelta(hours=settings.APPOINTMENT_REMINDER_HOURS)
+        upcoming = db.query(Appointment).filter(
+            Appointment.hospital_id == hospital_id, Appointment.scheduled_date > now,
+            Appointment.scheduled_date <= soon,
+            Appointment.status.in_([AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED])).all()
+        if upcoming:
+            hospital = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
+            name = hospital.name if hospital else "the hospital"
+            phones = {p.patient_id: p.phone for p in db.query(Patient.patient_id, Patient.phone).filter(
+                Patient.patient_id.in_([a.patient_id for a in upcoming]))}
+            for a in upcoming:
+                at = a.scheduled_date + timedelta(minutes=settings.LOCAL_UTC_OFFSET_MINUTES)
+                if sms_service.queue(db, hospital_id, phones.get(a.patient_id),
+                                     f"Reminder: you have an appointment at {name} on {at:%d %b} at {at:%H:%M}. "
+                                     f"Please bring your patient card.", "appointment_reminder",
+                                     dedupe=f"appt:{a.appointment_id}:{a.scheduled_date:%Y%m%d%H%M}"):
+                    added += 1
 
     # Equipment due for service within a week.
     week = (now.date() + timedelta(days=7)).isoformat()

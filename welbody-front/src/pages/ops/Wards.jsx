@@ -8,11 +8,12 @@ import { FormError } from '../../components/form'
 import Modal from '../../components/Modal'
 import { LoadError, MyPatientSelect, Pill, SectionTitle, Stat, Table } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
+import { TriageChip } from '../../components/records/SectionCard'
 import { attempt, useApi } from '../../utils/useApi'
 import { fmtDate, fmtDateTime } from '../../utils/dates'
 
 const STATUS_TONE = { Free: 'green', Occupied: 'blue', Cleaning: 'amber', Reserved: 'purple', 'Out of service': 'slate' }
-const COLOUR_DOT = { Red: 'bg-red-500', Orange: 'bg-orange-500', Yellow: 'bg-yellow-400', Green: 'bg-green-500' }
+const COLOUR_TEXT = { Red: 'text-red-600', Orange: 'text-orange-600', Yellow: 'text-yellow-700', Green: 'text-green-700' }
 
 function since(v) {
   if (!v) return ''
@@ -58,7 +59,7 @@ function BedSheet({ bed, ward, board, waiting, onClose, onDone }) {
                   {waiting.filter(w => w.patient).map(w => (
                     <button key={w.encounter_id} type="button" onClick={() => setPatientId(w.patient.patient_id)} aria-pressed={patientId === w.patient.patient_id}
                       className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-sm ${patientId === w.patient.patient_id ? 'bg-primary-600 text-white' : 'bg-white ring-1 ring-slate-200'}`}>
-                      <span className={`h-2 w-2 rounded-full ${COLOUR_DOT[w.colour] || 'bg-slate-300'}`} aria-hidden="true" />{w.patient.name}
+                      {w.patient.name}{w.colour && <span className={`text-xs font-bold ${patientId === w.patient.patient_id ? '' : COLOUR_TEXT[w.colour] || ''}`}>{w.colour}</span>}
                     </button>
                   ))}
                 </div>
@@ -161,11 +162,11 @@ export default function Wards() {
       {waiting.length > 0 && (
         <section>
           <SectionTitle hint="Admitted but not yet in a bed. Open a free bed below to put them in it.">Waiting for a bed</SectionTitle>
-          <Table head={['Patient', 'Visit', 'Waiting since']}>
+          <Table head={['Patient', 'Triage', 'Waiting since']}>
             {waiting.map(w => (
               <tr key={w.encounter_id}>
-                <td className="table-td"><span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${COLOUR_DOT[w.colour] || 'bg-slate-300'}`} aria-hidden="true" /><PatientName p={w.patient} /></td>
-                <td className="table-td text-slate-500">{w.encounter_number || '—'}{w.category ? ` · ${w.category}` : ''}</td>
+                <td className="table-td"><PatientName p={w.patient} /></td>
+                <td className="table-td"><TriageChip category={w.category} colour={w.colour} /><span className="block text-[10px] text-slate-400">{w.encounter_number || '—'}</span></td>
                 <td className="table-td whitespace-nowrap text-slate-500">{fmtDateTime(w.since)}</td>
               </tr>
             ))}

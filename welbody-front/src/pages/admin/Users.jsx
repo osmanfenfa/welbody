@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Plus, Trash2, Edit, Search, Camera } from 'lucide-react'
+import { Plus, Trash2, Edit, Search, Camera, FileSpreadsheet } from 'lucide-react'
+import StaffImport from './StaffImport'
 import { listUsers, createUser, updateUser, deleteUser, uploadStaffPhoto, getStaffPhoto, deleteStaffPhoto } from '../../api/admin'
 import Badge from '../../components/Badge'
 import Modal from '../../components/Modal'
@@ -101,6 +102,11 @@ function UserForm({ initial, onSave, onCancel, loading, error }) {
                 )}
             </Field>
             {!initial && <Field label="Password" required><input className="input" type="password" minLength={8} value={f.password} onChange={set('password')} required autoComplete="new-password" placeholder="8+ characters" /></Field>}
+            {initial && !isAdmin && (
+              <Field label="New password" hint="Only to reset a forgotten password. Unlocks the account and signs the person out on every device.">
+                <input className="input" type="password" minLength={8} value={f.password} onChange={set('password')} autoComplete="new-password" placeholder="Leave blank to keep" />
+              </Field>
+            )}
             <Field label="Phone"><input className="input" type="tel" value={f.phone} onChange={set('phone')} maxLength={50} /></Field>
             <Field label="Email"><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
             <Field label="Address" full><input className="input" value={f.address} onChange={set('address')} maxLength={300} /></Field>
@@ -121,6 +127,7 @@ export default function AdminUsers() {
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const [deleting, setDeleting] = useState(null)
+  const [importing, setImporting] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -153,6 +160,7 @@ export default function AdminUsers() {
         userId = modal.user.user_id
         const changes = { ...contact }
         if (data.role !== modal.user.role && modal.user.role !== 'ADMIN') changes.role = data.role
+        if (data.password && modal.user.role !== 'ADMIN') changes.password = data.password
         await updateUser(userId, changes)
       }
       try {
@@ -184,6 +192,9 @@ export default function AdminUsers() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input className="input pl-9" placeholder="Search staff…" value={search} onChange={e => setSearch(e.target.value)} />
         </div>
+        <button type="button" onClick={() => setImporting(true)} className="btn-secondary shrink-0">
+          <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Import from Excel
+        </button>
         <button onClick={() => openModal({ mode: 'create' })} className="btn-primary shrink-0">
           <Plus className="h-4 w-4" /> Add Staff
         </button>
@@ -242,6 +253,7 @@ export default function AdminUsers() {
         {modal && <UserForm key={`${modal.mode}-${modal.user?.user_id || 'new'}`} initial={modal.user} onSave={handleSave}
           onCancel={() => setModal(null)} loading={saving} error={formError} />}
       </Modal>
+      {importing && <StaffImport onClose={() => setImporting(false)} onDone={load} />}
     </div>
   )
 }

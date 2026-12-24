@@ -123,7 +123,10 @@ test('a patient goes from registration to the pharmacy', async ({ browser }) => 
     await rx.getByPlaceholder('Start typing').fill('Amoxicillin')
     await rx.getByLabel('Dose').fill('500mg')
     await rx.getByLabel('Quantity').fill('21')
-    await rx.getByRole('button', { name: 'Prescribe' }).click()
+    // The patient is allergic to penicillin: the doctor is warned and must give a reason.
+    await expect(rx.getByText(/Allergy: .*Penicillin/)).toBeVisible()
+    await rx.getByLabel('Reason for prescribing despite the warning').fill('Allergy was a mild rash in childhood; patient monitored')
+    await rx.getByRole('button', { name: 'Prescribe anyway' }).click()
     await expect(rx).toBeHidden()
     await expect(page.getByText('Amoxicillin').first()).toBeVisible()
     await context.close()

@@ -5,17 +5,19 @@ import { SectionForm, SectionView } from './fields'
 import { formatValue } from './logic'
 import { fmtDateTime } from '../../utils/dates'
 
+// Coloured text, no background. Shades are dark enough to read on white (yellow uses a
+// darker gold so it stays legible).
 const COLOURS = {
-  Red: 'bg-red-600 text-white', Orange: 'bg-orange-500 text-white',
-  Yellow: 'bg-yellow-300 text-yellow-950', Green: 'bg-green-600 text-white',
+  Red: 'text-red-600', Orange: 'text-orange-600',
+  Yellow: 'text-yellow-700', Green: 'text-green-700',
 }
 
 // Triage colour as a label (never colour alone: the category is written out).
 export function TriageChip({ category, colour, size = 'sm' }) {
   if (!category) return null
-  const pad = size === 'lg' ? 'px-3 py-1 text-sm' : 'px-2 py-0.5 text-xs'
+  const text = size === 'lg' ? 'text-base' : 'text-xs'
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full font-semibold ${pad} ${COLOURS[colour] || 'bg-slate-200 text-slate-700'}`}>
+    <span className={`inline-flex items-center gap-1 font-bold ${text} ${COLOURS[colour] || 'text-slate-700'}`}>
       {colour ? `${colour} · ` : ''}{category}
     </span>
   )

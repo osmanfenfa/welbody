@@ -4,6 +4,9 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { I18nProvider } from './i18n/I18nProvider'
 import Layout from './components/Layout'
 import Login from './pages/Login'
+// Sign-in pages load with the app, so switching between them never shows a spinner.
+import Signup from './pages/Signup'
+import BadgeLogin from './pages/BadgeLogin'
 import { PageLoader } from './components/LoadingSpinner'
 import './App.css'
 
@@ -11,7 +14,6 @@ import './App.css'
 const SecurityCenter = lazy(() => import('./pages/admin/SecurityCenter'))
 const AdminPatients = lazy(() => import('./pages/admin/Patients'))
 const PatientAdminDetail = lazy(() => import('./pages/admin/PatientAdminDetail'))
-const Signup = lazy(() => import('./pages/Signup'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const PatientsList = lazy(() => import('./pages/triage/PatientsList'))
 const PatientRegister = lazy(() => import('./pages/triage/PatientRegister'))
@@ -31,11 +33,13 @@ const CareAssignments = lazy(() => import('./pages/admin/CareAssignments'))
 const FeedbackInbox = lazy(() => import('./pages/admin/FeedbackInbox'))
 const LabTests = lazy(() => import('./pages/admin/LabTests'))
 const Feedback = lazy(() => import('./pages/Feedback'))
-const BadgeLogin = lazy(() => import('./pages/BadgeLogin'))
 const Rota = lazy(() => import('./pages/ops/Rota'))
 const Leave = lazy(() => import('./pages/ops/Leave'))
 const Announcements = lazy(() => import('./pages/ops/Announcements'))
 const Credentials = lazy(() => import('./pages/ops/Credentials'))
+const Training = lazy(() => import('./pages/training/Training'))
+const TrainingCourse = lazy(() => import('./pages/training/Course'))
+const Help = lazy(() => import('./pages/Help'))
 const Workload = lazy(() => import('./pages/ops/Workload'))
 const Wards = lazy(() => import('./pages/ops/Wards'))
 const Handover = lazy(() => import('./pages/ops/Handover'))
@@ -91,6 +95,9 @@ function AppRoutes() {
       <Route path="/leave" element={<ProtectedRoute><Leave /></ProtectedRoute>} />
       <Route path="/announcements" element={<ProtectedRoute><Announcements /></ProtectedRoute>} />
       <Route path="/credentials" element={<ProtectedRoute><Credentials /></ProtectedRoute>} />
+      <Route path="/training" element={<ProtectedRoute><Training /></ProtectedRoute>} />
+      <Route path="/training/:courseId" element={<ProtectedRoute><TrainingCourse /></ProtectedRoute>} />
+      <Route path="/help" element={<ProtectedRoute><Help /></ProtectedRoute>} />
       <Route path="/tasks" element={<ProtectedRoute><Tasks /></ProtectedRoute>} />
       <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
       <Route path="/equipment" element={<ProtectedRoute><Equipment /></ProtectedRoute>} />

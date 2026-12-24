@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import { Building2, User, AtSign, Mail, Lock, Eye, EyeOff, UserPlus, ShieldCheck, AlertCircle } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import LoadingSpinner from '../components/LoadingSpinner'
-import AuthShell, { AuthField, AuthDivider, AuthAlert, authPrimaryBtn, authLink } from '../components/auth/AuthShell'
+import AuthShell, { AuthField, AuthDivider, AuthNotice, authPrimaryBtn, authLink } from '../components/auth/AuthShell'
 import MfaStep from '../components/auth/MfaStep'
 import { mfaChallenge } from '../utils/mfa'
 import { LanguageSelect, useT } from '../i18n/I18nProvider'
@@ -92,26 +92,23 @@ export default function Signup() {
         </div>
       }
     >
-      <p className="-mt-2 mb-5 flex items-center justify-center gap-2 text-center text-sm text-[#a9bbd8]">
-        <ShieldCheck className="h-4 w-4 shrink-0 text-[#2fa9f6]" />
-        {t('auth.signupNote')}
-      </p>
-
-      {error && <AuthAlert icon={AlertCircle}>{error}</AuthAlert>}
+      {error
+        ? <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
+        : <AuthNotice icon={ShieldCheck}>{t('auth.signupNote')}</AuthNotice>}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <AuthField icon={Building2} type="text" placeholder={t('auth.hospitalName')} aria-label={t('auth.hospitalName')}
+        <AuthField icon={Building2} type="text" label={t('auth.hospitalName')} placeholder={t('auth.hospitalExample')}
           value={form.hospital_name} onChange={set('hospital_name')} autoComplete="organization" autoFocus />
-        <AuthField icon={User} type="text" placeholder={t('auth.fullName')} aria-label={t('auth.fullName')}
+        <AuthField icon={User} type="text" label={t('auth.fullName')} placeholder={t('auth.fullNameExample')}
           value={form.full_name} onChange={set('full_name')} autoComplete="name" />
-        <AuthField icon={AtSign} type="text" placeholder={t('auth.username')} aria-label={t('auth.username')}
+        <AuthField icon={AtSign} type="text" label={t('auth.username')} placeholder={t('auth.usernameExample')}
           value={form.username} onChange={set('username')} autoComplete="username" />
-        <AuthField icon={Mail} type="email" placeholder={t('auth.email')} aria-label={t('auth.email')}
+        <AuthField icon={Mail} type="email" label={t('auth.email')} placeholder="name@example.org"
           value={form.email} onChange={set('email')} autoComplete="email" />
-        <AuthField icon={Lock} type={showPassword ? 'text' : 'password'} placeholder={t('auth.newPassword')} aria-label={t('auth.newPassword')} aria-describedby="pw-hint"
+        <AuthField icon={Lock} type={showPassword ? 'text' : 'password'} label={t('auth.newPassword')} placeholder={t('auth.passwordMin')} aria-describedby="pw-hint"
           value={form.password} onChange={set('password')} autoComplete="new-password"
           right={<Reveal shown={showPassword} onToggle={() => setShowPassword((s) => !s)} />} />
-        <AuthField icon={Lock} type={showConfirm ? 'text' : 'password'} placeholder={t('auth.confirmPassword')} aria-label={t('auth.confirmPassword')}
+        <AuthField icon={Lock} type={showConfirm ? 'text' : 'password'} label={t('auth.confirmPassword')} placeholder={t('auth.confirmExample')}
           value={form.confirm_password} onChange={set('confirm_password')} autoComplete="new-password"
           right={<Reveal shown={showConfirm} onToggle={() => setShowConfirm((s) => !s)} />} />
 

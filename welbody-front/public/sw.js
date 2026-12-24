@@ -85,6 +85,21 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
+// An alert pushed while Welbody is closed (Web Push). When the app is open on screen it
+// shows the alert itself, so nothing is shown twice.
+self.addEventListener('push', (event) => {
+  let data = {}
+  try { data = event.data ? event.data.json() : {} } catch { data = { title: event.data?.text() } }
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    if (windows.some((w) => w.visibilityState === 'visible' && w.focused)) return
+    await self.registration.showNotification(data.title || 'Welbody', {
+      body: data.body || '', data: { link: data.link || '/notifications' }, tag: data.link || undefined,
+      icon: '/icons/icon-192.png', badge: '/icons/badge-72.png',
+    })
+  })())
+})
+
 // Tapping a notification opens the screen it is about, in the open app if there is one.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
