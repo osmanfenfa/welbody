@@ -31,8 +31,11 @@ log = get_logger(__name__)
 
 FORMATS = {
     "video": "mp4,mov,webm,m4v,3gp",
+    "audio": "mp3,m4a,aac,wav,ogg,opus",
     "image": "jpg,jpeg,png,webp",
 }
+# Cloudinary keeps audio with video ("video" resource type).
+RESOURCE = {"video": "video", "audio": "video", "image": "image"}
 UPLOAD_WINDOW_SECONDS = 3600  # Cloudinary also refuses signatures older than an hour
 
 
@@ -68,13 +71,14 @@ def folder_for(hospital_id: str, area: str = "training") -> str:
     return f"{settings.CLOUDINARY_FOLDER}/{hospital_id}/{area}"
 
 
-def sign_upload(hospital_id: str, resource_type: str) -> dict:
-    """What the browser sends to Cloudinary with the file."""
+def sign_upload(hospital_id: str, kind: str) -> dict:
+    """What the browser sends to Cloudinary with the file (kind: video, audio or image)."""
     acc = account()
     if acc is None:
         raise RuntimeError("Cloudinary is not configured")
     params = {"folder": folder_for(hospital_id), "timestamp": int(time.time()),
-              "allowed_formats": FORMATS[resource_type]}
+              "allowed_formats": FORMATS[kind]}
+    resource_type = RESOURCE[kind]
     return {
         "upload_url": f"https://api.cloudinary.com/v1_1/{acc.cloud_name}/{resource_type}/upload",
         "cloud_name": acc.cloud_name, "api_key": acc.api_key, "resource_type": resource_type,
@@ -96,6 +100,10 @@ def delivery_urls(resource_type: str, public_id: str, version, fmt: Optional[str
     acc = account()
     if acc is None:
         return {}
+    if resource_type == "audio":
+        base = f"https://res.cloudinary.com/{acc.cloud_name}/video/upload"
+        path = f"v{version}/{public_id}"
+        return {"url": f"{base}/q_auto/{path}.mp3", "url_low": f"{base}/br_64k/{path}.mp3", "poster": None}
     base = f"https://res.cloudinary.com/{acc.cloud_name}/{resource_type}/upload"
     path = f"v{version}/{public_id}"
     if resource_type == "video":
@@ -116,6 +124,7 @@ def delete(resource_type: Optional[str], public_id: Optional[str]) -> None:
     acc = account()
     if acc is None or not public_id or resource_type not in FORMATS:
         return
+    resource_type = RESOURCE[resource_type]
     params = {"public_id": public_id, "timestamp": int(time.time()), "invalidate": "true"}
     body = urllib.parse.urlencode({**params, "api_key": acc.api_key,
                                    "signature": _sign(params, acc.api_secret)}).encode()

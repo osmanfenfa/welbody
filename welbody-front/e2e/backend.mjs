@@ -25,6 +25,16 @@ const env = {
   SIGNUPS_PER_IP_PER_HOUR: '100000',
   ALERT_WEBHOOK_URL: '',
   AUDIT_WEBHOOK_URL: '',
+  // No real outside services (the .env may hold real keys).
+  SMS_PROVIDER: 'log',
+  CLOUDINARY_URL: '',
+  VAPID_PUBLIC_KEY: '',
+  VAPID_PRIVATE_KEY: '',
+  AFRICASTALKING_USERNAME: '',
+  AFRICASTALKING_API_KEY: '',
+  TWILIO_ACCOUNT_SID: '',
+  TWILIO_AUTH_TOKEN: '',
+  PUBLIC_APP_URL: '',
   LOG_LEVEL: 'WARNING',
 }
 

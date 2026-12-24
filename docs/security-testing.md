@@ -14,7 +14,7 @@
 | **Sign-in** | `test_auth.py`, `test_security.py`:<ul><li>password strength rules;</li><li>account lockout;</li><li>per-IP limits on sign-in and signup;</li><li>two-step sign-in for admins (RFC 6238 test vector), with recovery codes;</li><li>ID-card sign-in asks for the password on a new device;</li><li>idle sessions cannot be renewed.</li></ul> |
 | **Data protection** | Diagnoses and results are encrypted in the database (checked on the raw row). The audit log cannot be changed or deleted, even by the owner role. A bulk export raises an alert. |
 | **Web** | Security headers (CSP, frame denial, nosniff, HSTS in production); errors never show stack traces. |
-| **Uploads** | Training files are checked by content, not by name (PDF, PPT, PPTX). Cloudinary uploads are accepted only with a valid Cloudinary signature. Links must be https. |
+| **Uploads** | Training files are checked by content, not by name (PDF, PPT, PPTX). Cloudinary uploads are accepted only with a valid Cloudinary signature. Links must be https. Course progress, quiz attempts and completion are checked on the server (a locked part or quiz is refused with 423); quiz answers are never sent to the browser before an attempt is submitted. `/training/verify/{code}` is public by design and shows only what the certificate prints. |
 | **Dependencies** | `pip-audit` and `npm audit` fail the build on known vulnerabilities. CodeQL scans the code. |
 | **Load** | `scripts/load_test.py`, see `load-testing.md`. |
 

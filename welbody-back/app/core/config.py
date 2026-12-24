@@ -133,7 +133,8 @@ class Settings:
 
         # Text messages (critical lab results to the doctor, appointment reminders to patients).
         # SMS_PROVIDER: africastalking, twilio, log (record only) or empty (off).
-        self.SMS_PROVIDER: str = os.getenv("SMS_PROVIDER", "log" if self.ENVIRONMENT == "test" else "").strip().lower()
+        self.SMS_PROVIDER: str = (os.getenv("SMS_PROVIDER", "").strip().lower()
+                                  or ("log" if self.ENVIRONMENT == "test" else ""))
         self.SMS_COUNTRY_CODE: str = os.getenv("SMS_COUNTRY_CODE", "+232").strip()
         self.SMS_SENDER_ID: str = os.getenv("SMS_SENDER_ID", "").strip()
         self.AFRICASTALKING_USERNAME: str = os.getenv("AFRICASTALKING_USERNAME", "").strip()
@@ -163,6 +164,10 @@ class Settings:
         self.ALLOWED_ORIGINS: list[str] = [
             o.strip() for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",") if o.strip()
         ]
+        # Where people open Welbody (printed as the QR code on certificates, to verify them).
+        # Empty: the first ALLOWED_ORIGINS entry.
+        self.PUBLIC_APP_URL: str = (os.getenv("PUBLIC_APP_URL", "").strip()
+                                    or (self.ALLOWED_ORIGINS[0] if self.ALLOWED_ORIGINS else "")).rstrip("/")
         self.LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO").upper()
         # API docs expose the full attack surface; off by default in production.
         self.ENABLE_DOCS: bool = _bool("ENABLE_DOCS", self.ENVIRONMENT != "production")

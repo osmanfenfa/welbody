@@ -752,10 +752,11 @@ def credential_pdf(credential_id: str, db: Session = Depends(get_db),
     person = db.query(User).filter(User.user_id == c.user_id).first()
     hospital = db.query(Hospital).filter(Hospital.hospital_id == hospital_id).first()
     staff = _staff_card(db, person) if person else {"name": c.staff_name, "role": None, "user_id": c.user_id}
+    from app.api.training import certificate_for_pdf  # here: training imports this module's neighbours
     pdf = build_credential_document(
         hospital_name=hospital.name if hospital else "Hospital", hospital_address=hospital.address if hospital else None,
         staff=staff, credential=_credential_out(c), prepared_by=display_name(me(db, current_user)),
-        issued_here=bool(getattr(c, "course_id", None)))
+        issued_here=bool(getattr(c, "course_id", None)), certificate=certificate_for_pdf(db, c.credential_id))
     AuditService.log_for_user(db, current_user, "CREDENTIAL_PDF", "/credentials", "GET", c.credential_id)
     return _pdf(pdf, f"{c.credential_id}.pdf")
 

@@ -116,7 +116,9 @@ def test_every_non_public_route_requires_a_token(app, client):
     public = {"/", "/health", "/auth/login", "/auth/badge-login", "/auth/refresh", "/auth/logout", "/admin/login", "/admin/signup",
               "/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect",
               # The second sign-in step: protected by the short-lived mfa_token in the body instead.
-              "/auth/mfa/setup", "/auth/mfa/enable", "/auth/mfa/verify"}
+              "/auth/mfa/setup", "/auth/mfa/enable", "/auth/mfa/verify",
+              # Anyone holding a training certificate can check it (shows only what the certificate prints).
+              "/training/verify/{code}"}
     from tests.conftest import all_routes
     unprotected = []
     for route in all_routes(app):

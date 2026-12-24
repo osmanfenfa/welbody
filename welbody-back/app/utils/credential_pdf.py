@@ -17,6 +17,8 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.utils.report_pdf import (BRAND, INK, MARGIN, MUTED, RULE, S, WIDTH, P, _local, _NumberedCanvas, coloured,
@@ -113,9 +115,21 @@ def build_credentials_record(*, hospital_name: str, hospital_address: Optional[s
     return _render(story, f"{staff.get('name')} · {staff['user_id']} · Licences and training", "Licences and training")
 
 
+def _qr(text: str, size: float = 30 * mm) -> Drawing:
+    w = QrCodeWidget(text)
+    x1, y1, x2, y2 = w.getBounds()
+    d = Drawing(size, size, transform=[size / (x2 - x1), 0, 0, size / (y2 - y1), 0, 0])
+    d.add(w)
+    return d
+
+
 def build_credential_document(*, hospital_name: str, hospital_address: Optional[str], staff: dict,
-                              credential: dict, prepared_by: str, issued_here: bool) -> bytes:
-    """One credential on its own page (see the module note about `issued_here`)."""
+                              credential: dict, prepared_by: str, issued_here: bool,
+                              certificate: Optional[dict] = None) -> bytes:
+    """One credential on its own page (see the module note about `issued_here`).
+
+    `certificate` (a course finished in Welbody): number, score, signatory, status and the
+    address where anyone can check it, printed with a QR code."""
     now = _local(datetime.utcnow())
     c = credential
     story: list = [Spacer(1, 18 * mm), Paragraph(escape(hospital_name), _center["c_hosp"])]
@@ -138,20 +152,35 @@ def build_credential_document(*, hospital_name: str, hospital_address: Optional[
                   Paragraph(escape(role_label(staff.get("role"))), _center["c_sub"]), Spacer(1, 6 * mm),
                   Paragraph(escape(c["name"]), _center["c_item"])]
 
+    cert = certificate or {}
+    if cert.get("status") == "Revoked":
+        story += [Spacer(1, 6 * mm), Paragraph("<font color='#dc2626'><b>REVOKED</b></font>", _center["c_item"]),
+                  Paragraph(escape(cert.get("revoked_reason") or ""), _center["c_sub"])]
     story.append(Spacer(1, 12 * mm))
     details = [("Issued by", c.get("issuer") or (hospital_name if issued_here else None)),
-               ("Number", c.get("number")), ("Issued on", when(c.get("issued_on"))),
+               ("Certificate no." if cert else "Number", cert.get("number") or c.get("number")),
+               ("Issued on", when(c.get("issued_on"))),
                ("Valid until", when(c.get("expires_on")) if c.get("expires_on") else "No expiry"),
-               ("Status", _state(c)), ("Record no.", c["credential_id"])]
+               ("Status", P("Revoked", "value") if cert.get("status") == "Revoked" else _state(c)),
+               ("Score", f"{cert['score']}%" if cert.get("score") is not None else None) if cert
+               else ("Record no.", c["credential_id"])]
     story.append(grid(details, columns=3))
 
     story.append(Spacer(1, 22 * mm))
+    signer = " · ".join(x for x in (cert.get("signatory_name"), cert.get("signatory_title")) if x)
     sign = Table([[P("Signature", "label"), P("Date", "label"), P("Hospital stamp", "label")],
-                  [P(""), P(f"{now:%d %B %Y}", "value"), P("")]],
-                 colWidths=[WIDTH * 0.4, WIDTH * 0.3, WIDTH * 0.3], rowHeights=[None, 16 * mm])
+                  [P(""), P(f"{now:%d %B %Y}", "value"), P("")],
+                  [P(escape(signer), "small"), P(""), P("")]],
+                 colWidths=[WIDTH * 0.4, WIDTH * 0.3, WIDTH * 0.3], rowHeights=[None, 16 * mm, None])
     sign.setStyle(TableStyle([("LINEBELOW", (0, 1), (0, 1), 0.6, INK), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                               ("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("LINEABOVE", (0, 0), (-1, 0), 0.4, RULE)]))
     story += [sign, Spacer(1, 10), P(f"Prepared by {escape(prepared_by)}.", "small")]
+    if cert.get("verify_url"):
+        check = Table([[_qr(cert["verify_url"]),
+                        P(f"<b>Check this certificate</b><br/>Scan the code, or open<br/>{escape(cert['verify_url'])}", "small")]],
+                      colWidths=[34 * mm, WIDTH - 34 * mm])
+        check.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+        story += [Spacer(1, 6), check]
     if not issued_here:
         story.append(P("The issuing body named above is the authority for this "
                        f"{c['kind'].lower()}: confirm with it when in doubt.", "small"))

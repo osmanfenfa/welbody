@@ -33,6 +33,12 @@ os.environ["ADMIN_MFA_REQUIRED"] = "false"
 os.environ["LOGIN_ATTEMPTS_PER_IP"] = "100000"
 os.environ["SIGNUPS_PER_IP_PER_HOUR"] = "100000"
 os.environ["FIELD_ENCRYPTION_KEYS"] = "k0bF0n2qk0mQ3gS1Tq6Jb2e3m2nZQ3m6c8q3m3lB9dE="
+# Never reach the real outside services from tests, whatever the developer's .env holds
+# (load_dotenv does not override what is already set here).
+os.environ["SMS_PROVIDER"] = "log"
+for _key in ("CLOUDINARY_URL", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "AFRICASTALKING_USERNAME", "AFRICASTALKING_API_KEY",
+             "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "ALERT_WEBHOOK_URL", "AUDIT_WEBHOOK_URL", "PUBLIC_APP_URL"):
+    os.environ[_key] = ""
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

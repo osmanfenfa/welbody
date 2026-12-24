@@ -63,8 +63,10 @@ Before go-live, a senior doctor and a senior nurse of the hospital review and si
 
 ## 8. Training
 
-1. Training courses → **New course**. Add the role guides and short videos, choose who must take it and by when, then **Publish**.
-2. Staff see the course under My training. Completing it adds a certificate to their training record.
+1. Training courses → **New course**. Give the details, choose who takes it (all staff, roles or departments), the dates, and the rules for finishing it (parts in order, pass mark, practical sign-off, approval).
+2. Build it in **modules**: add documents, videos, recordings, readings and links to each, and a short quiz if wanted. Add a final assessment if the course needs one. Then **Publish**.
+3. Staff see the course under My training. Modules open in turn. When every rule is met they complete it (or it waits for your approval) and receive a numbered certificate with a QR code anyone can scan to check it.
+4. Set `PUBLIC_APP_URL` on the server to the address staff open Welbody at, so the QR code points to the right place.
 
 ## 9. Existing paper or Excel records
 

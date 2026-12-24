@@ -26,7 +26,9 @@ from app.models.staff_photo import StaffPhoto
 from app.models.push import PushSubscription
 from app.models.sms import SmsMessage
 from app.models.supply import Supply
-from app.models.training import TrainingCourse, TrainingEnrolment, TrainingMaterial, TrainingProgress
+from app.models.training import (TrainingAssessment, TrainingAttempt, TrainingCertificate, TrainingCourse,  # noqa: F401
+                                  TrainingEnrolment, TrainingMaterial, TrainingModule, TrainingOpen, TrainingProgress,
+                                  TrainingQuestion)
 from app.models.triage import Triage
 from app.models.trusted_device import TrustedDevice
 
@@ -58,7 +60,8 @@ __all__ = [
     "PushSubscription",
     "SmsMessage",
     "Supply",
-    "TrainingCourse", "TrainingEnrolment", "TrainingMaterial", "TrainingProgress",
+    "TrainingCourse", "TrainingEnrolment", "TrainingMaterial", "TrainingProgress", "TrainingModule", "TrainingOpen",
+    "TrainingAssessment", "TrainingQuestion", "TrainingAttempt", "TrainingCertificate",
     "Triage",
     "TrustedDevice",
     "User",

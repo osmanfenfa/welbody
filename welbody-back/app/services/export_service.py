@@ -374,21 +374,26 @@ _add(Dataset("credentials", "Licences and training", "Staff licences, registrati
 ]))
 
 def _training_state(r) -> str:
-    if r.completed_at:
-        return "Completed"
-    if r.due_on and r.due_on < local(datetime.utcnow()).date().isoformat():
+    if r.status in ("Enrolled", "In progress") and r.due_on and r.due_on < local(datetime.utcnow()).date().isoformat():
         return "Overdue"
-    return "In progress" if r.started_at else "Not started"
+    return {"Enrolled": "Not started"}.get(r.status, r.status or "Not started")
 
 
 _add(Dataset("training", "Training progress", "Who has been given each training course, and who has finished it.",
              TrainingEnrolment, TrainingEnrolment.created_at, [
     Col("Course", lambda r, c: getattr(c.courses.get(r.course_id), "title", None)),
+    Col("Course code", lambda r, c: getattr(c.courses.get(r.course_id), "code", None)),
+    Col("Category", lambda r, c: getattr(c.courses.get(r.course_id), "category", None)),
     Col("Required", lambda r, c: yes_no(getattr(c.courses.get(r.course_id), "mandatory", None))),
     Col("Staff", lambda r, c: r.staff_name), Col("Role", lambda r, c: ROLE_LABELS.get(r.staff_role, label(r.staff_role))),
     Col("Given on", lambda r, c: local(r.created_at).date() if r.created_at else None, "date"), Col("Due", lambda r, c: as_date(r.due_on), "date"),
     Col("Started", lambda r, c: local(r.started_at), "datetime"), Col("Completed", lambda r, c: local(r.completed_at), "datetime"),
-    Col("Status", lambda r, c: _training_state(r), meaning="Completed, Overdue, In progress or Not started"),
+    Col("Status", lambda r, c: _training_state(r),
+        meaning="Not started, In progress, Overdue, Awaiting approval, Completed or Withdrawn"),
+    Col("Given how", lambda r, c: r.enrol_type, meaning="Automatic (by role, department or everyone) or Manual"),
+    Col("Practical signed off", lambda r, c: local(r.practical_signed_at), "datetime"),
+    Col("Approved by", lambda r, c: r.approved_by_name),
+    Col("Final score %", lambda r, c: r.final_score, "int", "Final assessment, or the average of the quizzes"),
 ]))
 
 _add(Dataset("shifts", "Rota and attendance", "Shifts, with clock-in and clock-out.", Shift, Shift.shift_date, [

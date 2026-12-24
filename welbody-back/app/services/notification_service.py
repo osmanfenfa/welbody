@@ -129,7 +129,7 @@ def sweep(db: Session, hospital_id: str) -> None:
     remind_by = (now.date() + timedelta(days=settings.TRAINING_REMIND_DAYS)).isoformat()
     open_training = db.query(TrainingEnrolment, TrainingCourse.title).join(
         TrainingCourse, TrainingCourse.course_id == TrainingEnrolment.course_id).filter(
-        TrainingEnrolment.hospital_id == hospital_id, TrainingEnrolment.completed_at.is_(None),
+        TrainingEnrolment.hospital_id == hospital_id, TrainingEnrolment.status.in_(("Enrolled", "In progress")),
         TrainingEnrolment.due_on.isnot(None), TrainingEnrolment.due_on <= remind_by,
         TrainingCourse.status == "Published").all()
     for e, title in open_training:

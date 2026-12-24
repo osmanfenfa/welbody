@@ -40,6 +40,7 @@ const Credentials = lazy(() => import('./pages/ops/Credentials'))
 const Training = lazy(() => import('./pages/training/Training'))
 const TrainingCourse = lazy(() => import('./pages/training/Course'))
 const Help = lazy(() => import('./pages/Help'))
+const Verify = lazy(() => import('./pages/Verify'))
 const Workload = lazy(() => import('./pages/ops/Workload'))
 const Wards = lazy(() => import('./pages/ops/Wards'))
 const Handover = lazy(() => import('./pages/ops/Handover'))
@@ -64,6 +65,7 @@ function AppRoutes() {
   return (
     <Suspense fallback={<PageLoader />}>
     <Routes>
+      <Route path="/verify/:code" element={<Verify />} />
       <Route path="/login"  element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login />} />
       <Route path="/signup" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Signup />} />
       <Route path="/badge-login" element={<BadgeLogin />} />
