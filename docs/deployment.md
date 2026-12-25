@@ -108,6 +108,7 @@ Also check in Supabase: **Database → Backups** are on, and you have rotated th
    | `ALLOWED_ORIGINS` | your Netlify address, e.g. `https://welbody.netlify.app`. Put a placeholder now and fix it in step 4. |
    | `PUBLIC_APP_URL` | the same Netlify address (certificate QR codes link to it) |
    | `COOKIE_SAMESITE` | `none` while the frontend and API are on different sites (`netlify.app` and `onrender.com`). See section 5. |
+   | `BREVO_API_KEY`, `EMAIL_FROM` | **needed for sign-up**: a new hospital admin must enter a code sent to their email before the account is created. See *Sign-up emails* below. |
    | `HOSPITAL_APPROVAL_REQUIRED` | leave it out (it is on): a new hospital waits until the Super Admin approves it. `false` lets new hospitals start at once. |
    | `DOCTOR_ACCESS_SCOPE` | `care_team` (or `hospital`) |
    | `SUPPORT_WHATSAPP`, `SUPPORT_EMAIL` | shown on the Help page |
@@ -116,7 +117,14 @@ Also check in Supabase: **Database → Backups** are on, and you have rotated th
    | `SMS_PROVIDER` + `AFRICASTALKING_USERNAME`, `AFRICASTALKING_API_KEY`, `SMS_SENDER_ID` | optional; `SMS_PROVIDER=africastalking`. Leave `SMS_PROVIDER` unset to keep SMS off. |
    | `ALERT_WEBHOOK_URL`, `AUDIT_WEBHOOK_URL` | optional |
 
-   **Do not set** `ADMIN_MFA_REQUIRED=false`, `LOGIN_ATTEMPTS_PER_IP` or `SIGNUPS_PER_IP_PER_HOUR`: those are test settings and their defaults are the safe ones.
+   **Do not set** `ADMIN_MFA_REQUIRED=false`, `EMAIL_VERIFICATION_REQUIRED=false`, `LOGIN_ATTEMPTS_PER_IP` or `SIGNUPS_PER_IP_PER_HOUR`: those are test settings and their defaults are the safe ones.
+
+   **Sign-up emails.** Welbody sends them through Brevo's web API, because Render's free services block the usual email (SMTP) ports.
+   - Create an account at brevo.com. Under *Senders, domains*, add the address emails come from and confirm it with the code Brevo sends. That address is `EMAIL_FROM`.
+   - Create an API key (an *API* key, not an SMTP key). That is `BREVO_API_KEY`.
+   - Under *Settings → Security → Authorized IPs*, switch off blocking of unknown addresses for API keys: Render's address can change.
+   - A Gmail address works, but Brevo replaces it with one of its own, so emails can land in spam. For real use, send from your own domain and authenticate it in Brevo.
+   - Without these two settings existing users sign in as usual, but nobody new can sign up.
 
 4. **Create Web Service.** Watch the log. A good start ends with `Application startup complete`. Then open `https://welbody-api.onrender.com/health`, which should answer `{"status": "ok"}`.
 

@@ -31,6 +31,7 @@ os.environ["LOG_LEVEL"] = "WARNING"
 # with a password only and is never rate limited.
 os.environ["ADMIN_MFA_REQUIRED"] = "false"
 os.environ["HOSPITAL_APPROVAL_REQUIRED"] = "false"  # test_platform.py turns it on
+os.environ["EMAIL_VERIFICATION_REQUIRED"] = "false"  # test_signup_email.py turns it on
 os.environ["LOGIN_ATTEMPTS_PER_IP"] = "100000"
 os.environ["SIGNUPS_PER_IP_PER_HOUR"] = "100000"
 os.environ["FIELD_ENCRYPTION_KEYS"] = "k0bF0n2qk0mQ3gS1Tq6Jb2e3m2nZQ3m6c8q3m3lB9dE="
@@ -38,7 +39,7 @@ os.environ["FIELD_ENCRYPTION_KEYS"] = "k0bF0n2qk0mQ3gS1Tq6Jb2e3m2nZQ3m6c8q3m3lB9
 # (load_dotenv does not override what is already set here).
 os.environ["SMS_PROVIDER"] = "log"
 for _key in ("CLOUDINARY_URL", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "AFRICASTALKING_USERNAME", "AFRICASTALKING_API_KEY",
-             "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "ALERT_WEBHOOK_URL", "AUDIT_WEBHOOK_URL", "PUBLIC_APP_URL"):
+             "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "ALERT_WEBHOOK_URL", "AUDIT_WEBHOOK_URL", "PUBLIC_APP_URL", "BREVO_API_KEY", "EMAIL_FROM"):
     os.environ[_key] = ""
 
 import pytest  # noqa: E402

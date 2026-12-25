@@ -1,6 +1,8 @@
 import client from './client'
 export const login       = (data) => client.post('/auth/login', data)
 export const logout      = ()     => client.post('/auth/logout')
+// First step of a sign-up: emails a code. { required: false } when the server does not ask for it.
+export const signupEmailCode = (data) => client.post('/admin/signup/email-code', data)
 export const adminSignup = (data) => client.post('/admin/signup', data)
 export const getMe       = ()     => client.get('/auth/me')
 // password: only when the API answers 428 password_required (a device new for this card)

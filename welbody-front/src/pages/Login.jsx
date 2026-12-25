@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { User, Lock, Eye, EyeOff, LogIn, QrCode, AlertCircle, WifiOff, Clock, Info } from 'lucide-react'
+import { User, Lock, Eye, EyeOff, LogIn, QrCode, AlertCircle, WifiOff, Clock } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import LoadingSpinner from '../components/LoadingSpinner'
 import Modal from '../components/Modal'
@@ -117,7 +117,7 @@ export default function Login() {
       ) : signedOutReason === 'idle' ? (
         <AuthNotice tone="warn" icon={Clock}>{t('auth.signedOutIdle', { minutes: idleMinutes })}</AuthNotice>
       ) : (
-        <AuthNotice icon={Info}>{t('auth.loginInfo')}</AuthNotice>
+        <AuthNotice /> // keeps its place, so nothing moves when a message appears
       )}
 
       <form onSubmit={handleSubmit} className="space-y-[var(--auth-gap)]" noValidate>

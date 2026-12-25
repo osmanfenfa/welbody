@@ -68,3 +68,9 @@ def sign_in(request: Request) -> None:
 def signup(request: Request) -> None:
     from app.core.config import settings
     enforce(request, "signup", settings.SIGNUPS_PER_IP_PER_HOUR, 3600)
+
+
+def signup_code(request: Request) -> None:
+    """Emails cost money and can annoy people: a few more than sign-ups, for mistakes and resends."""
+    from app.core.config import settings
+    enforce(request, "signup-code", settings.SIGNUPS_PER_IP_PER_HOUR * 3, 3600)

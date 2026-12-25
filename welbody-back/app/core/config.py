@@ -89,6 +89,12 @@ class Settings:
         self.ADMIN_MFA_REQUIRED: bool = _bool("ADMIN_MFA_REQUIRED", True)
         # A new hospital waits until the Super Admin approves it (app/api/platform.py).
         self.HOSPITAL_APPROVAL_REQUIRED: bool = _bool("HOSPITAL_APPROVAL_REQUIRED", True)
+        # The new hospital admin proves their email address with a code before the account is
+        # created (app/services/signup_email.py). Sent through Brevo; EMAIL_FROM is a sender
+        # verified there.
+        self.EMAIL_VERIFICATION_REQUIRED: bool = _bool("EMAIL_VERIFICATION_REQUIRED", True)
+        self.BREVO_API_KEY: str = os.getenv("BREVO_API_KEY", "").strip()
+        self.EMAIL_FROM: str = os.getenv("EMAIL_FROM", "").strip()
         self.MFA_ISSUER: str = os.getenv("MFA_ISSUER", "Welbody")
 
         # Sign out after this long without activity. The browser signs out after

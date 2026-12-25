@@ -18,6 +18,7 @@ from app.models.user import User
 from app.schemas.admin import (
     AdminLoginRequest,
     AdminSignupRequest,
+    AdminSignupVerified,
     AdminUserCreateRequest,
     AdminUserListResponse,
     AdminUserResponse,
@@ -30,7 +31,7 @@ from app.schemas.admin import (
 from app.db.tenant import system_access
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService, utcnow
-from app.services import hospital_status, login_flow, photo_service, staff_import_service
+from app.services import hospital_status, login_flow, photo_service, signup_email, staff_import_service
 from app.utils.auth_utils import hash_password
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -54,17 +55,39 @@ def _user_in_hospital_or_404(db: Session, user_id: str, hospital_id: str) -> Use
     return user
 
 
-@router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED,
-             dependencies=[Depends(rate_limit.signup)])
-def admin_signup(payload: AdminSignupRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+def _check_signup(db: Session, payload: AdminSignupRequest) -> None:
+    password_policy.check(payload.password, [payload.username, payload.hospital_name, payload.email])
+    if db.query(User).filter(User.username == payload.username).first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
+
+
+@router.post("/signup/email-code", dependencies=[Depends(rate_limit.signup_code)])
+def signup_email_code(payload: AdminSignupRequest, db: Session = Depends(get_db)):
+    """First step of a sign-up: checks the form, then emails a code to the address. Creates nothing."""
+    if not settings.EMAIL_VERIFICATION_REQUIRED:
+        return {"required": False}
+    if not payload.email:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter your email address.")
+    with system_access(db):
+        _check_signup(db, payload)
+        db.rollback()  # give the connection back: sending can take some seconds
+    return {"required": True, "email_token": signup_email.send_code(payload.email), "minutes": signup_email.MINUTES}
+
+
+@router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+def admin_signup(payload: AdminSignupVerified, request: Request, response: Response, db: Session = Depends(get_db)):
     """Register a new hospital and its first admin account. Each hospital's data is isolated.
+    With EMAIL_VERIFICATION_REQUIRED nothing is created without the code sent to the address.
     With HOSPITAL_APPROVAL_REQUIRED the hospital waits for the Super Admin: the answer is 202 and
     nobody can sign in yet. Otherwise it starts at once (428 mfa_setup_required for the admin)."""
-    password_policy.check(payload.password, [payload.username, payload.hospital_name, payload.email])
+    verified = settings.EMAIL_VERIFICATION_REQUIRED
+    code_id = signup_email.check(payload.email, payload.email_token, payload.email_code) if verified else None
+    rate_limit.signup(request)  # after the code: a mistyped code is not a sign-up
     # Creates a new tenant: the global username check and the inserts run before any hospital context exists.
     with system_access(db):
-        if db.query(User).filter(User.username == payload.username).first():
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
+        _check_signup(db, payload)
+        if code_id:
+            signup_email.use(code_id)
 
         hospital_id = f"HOSP-{uuid4().hex[:8].upper()}"
         waiting = settings.HOSPITAL_APPROVAL_REQUIRED
@@ -90,7 +113,7 @@ def admin_signup(payload: AdminSignupRequest, request: Request, response: Respon
             user_id=new_admin.user_id, username=new_admin.username,
             endpoint="/admin/signup", method="POST",
             ip_address=request.client.host if request.client else None,
-            details=f"Hospital {hospital_id} ({payload.hospital_name}) registered",
+            details=f"Hospital {hospital_id} ({payload.hospital_name}) registered" + ("; email address verified" if verified else ""),
         )
         if waiting:
             return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content={

@@ -98,13 +98,36 @@ test('super admin controls a hospital', async ({ browser }) => {
   await root.getByRole('link', { name: 'Activity' }).click()
   await expect(root.getByRole('cell', { name: /Licence under review/ }).first()).toBeVisible()
 
-  // A new hospital that has to wait (the test server approves at once, so the answer is faked).
+  // A new hospital: verify the email, then wait for approval (both are off on the test server,
+  // so its answers are faked; the server side is in tests/test_signup_email.py).
   const visitor = await (await browser.newContext()).newPage()
-  await visitor.route('**/admin/signup', r => r.fulfill({ status: 202, json: { status: 'pending', message: 'x' } }))
+  await visitor.route('**/admin/signup/email-code', r => r.fulfill({ json: { required: true, email_token: 'token-1', minutes: 15 } }))
+  const created = []
+  await visitor.route('**/admin/signup', r => {
+    const body = r.request().postDataJSON()
+    created.push(body)
+    return body.email_code === '123456' ? r.fulfill({ status: 202, json: { status: 'pending', message: 'x' } })
+      : r.fulfill({ status: 400, json: { detail: { code: 'email_code_wrong', message: 'That code is not right.' } } })
+  })
   await visitor.goto('/signup')
   const values = { 'Hospital / clinic name': 'Kenema Clinic', 'Full name': 'Ada Min', Username: 'ada_min', Password: PASSWORD, 'Confirm password': PASSWORD }
   for (const [label, value] of Object.entries(values)) await visitor.getByLabel(label, { exact: true }).fill(value)
+  await shot(visitor, 'signup')
   await visitor.locator('button[type=submit]').click()
+  await expect(visitor.getByText(/real email address/)).toBeVisible() // the email is no longer optional
+  await visitor.getByLabel('Email', { exact: true }).fill('ada@example.com')
+  await visitor.locator('button[type=submit]').click()
+  await expect(visitor.getByRole('heading', { name: 'Verify your email' })).toBeVisible()
+  expect(created).toEqual([])
+  await visitor.getByLabel('Code from the email').fill('111111')
+  await visitor.getByRole('button', { name: 'Verify and create account' }).click()
+  await expect(visitor.getByText('That code is not right.')).toBeVisible()
+  await shot(visitor, 'verify')
+  await visitor.getByRole('button', { name: 'Send a new code' }).click()
+  await expect(visitor.getByText(/new code is on its way/)).toBeVisible()
+  await visitor.getByLabel('Code from the email').fill('123456')
+  await visitor.getByRole('button', { name: 'Verify and create account' }).click()
+  expect(created.at(-1)).toMatchObject({ email: 'ada@example.com', email_token: 'token-1', email_code: '123456' })
   await expect(visitor.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible()
   await expect(visitor.getByText(/Kenema Clinic is registered/)).toBeVisible()
   await shot(visitor, 'pending')

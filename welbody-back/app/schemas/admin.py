@@ -9,6 +9,16 @@ class AdminSignupRequest(BaseModel):
     full_name: Optional[str] = None
     hospital_name: str = Field(min_length=2, max_length=200, description="Name of the hospital / clinic")
 
+    @field_validator("username", "hospital_name", "full_name", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+class AdminSignupVerified(AdminSignupRequest):
+    # From /admin/signup/email-code, and the code in the email.
+    email_token: Optional[str] = Field(default=None, max_length=2000)
+    email_code: Optional[str] = Field(default=None, max_length=20)
+
 class AdminLoginRequest(BaseModel):
     username: str
     password: str
