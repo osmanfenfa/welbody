@@ -59,13 +59,17 @@
      not change when a phone's address bar hides, so nothing moves then either. */
   --auth-h: clamp(2.5rem, 5.8svh, 3.5rem);
   --auth-gap: clamp(0.375rem, 1.4svh, 1.125rem);
+  --auth-top: clamp(0.375rem, 2.5svh, 3rem);
 }
 /* The page itself never scrolls behind these screens (no scrollbar, no gutter, no bounce). */
 html:has(.auth-screen) { overflow: hidden; scrollbar-gutter: auto; background: #020b26; }
 .auth-head { @apply flex shrink-0 flex-col items-center; gap: calc(var(--auth-gap) * 0.8); }
 .auth-head-logo { height: clamp(2.25rem, 9svh, 6rem); width: auto; }
 .auth-head-title { @apply font-extrabold tracking-tight; font-size: clamp(1.5rem, 4.6svh, 3rem); line-height: 1.1; }
-/* Short windows and small phones: logo and name side by side. */
+/* Short windows, small phones and the two-step setup: logo and name side by side. */
+.auth-head-row { flex-direction: row; gap: 0.625rem; }
+.auth-head-row .auth-head-bar { display: none; }
+.auth-head-row .auth-head-logo { height: 2.25rem; }
 @media (max-height: 700px) {
   .auth-head { flex-direction: row; gap: 0.625rem; }
   .auth-head-bar { display: none; }

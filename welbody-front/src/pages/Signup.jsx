@@ -97,7 +97,7 @@ export default function Signup() {
 
   if (mfa) {
     return (
-      <AuthShell heading={t('mfa.setupHeading')}>
+      <AuthShell compact={mfa.setup} heading={t('mfa.setupHeading')}>
         <MfaStep challenge={mfa} onDone={() => navigate('/dashboard', { replace: true })} onCancel={() => navigate('/login')} />
       </AuthShell>
     )
@@ -136,9 +136,7 @@ export default function Signup() {
         </>
       }
     >
-      {error
-        ? <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
-        : <AuthNotice />}
+      <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-x-2 gap-y-[var(--auth-gap)] sm:gap-x-4" noValidate>
         <AuthField className="col-span-2 sm:col-span-1" icon={Building2} type="text" label={t('auth.hospitalName')} placeholder={t('auth.hospitalExample')}

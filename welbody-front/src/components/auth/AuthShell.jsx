@@ -5,14 +5,15 @@ import Logo from '../Logo'
 // The screen is fixed to the window and sized from its height (see .auth-screen in index.css),
 // so everything fits and nothing moves when a message appears or the page changes. The logo
 // sits in the same place on every one of these screens. Only a window too small for the
-// content (a phone held sideways) scrolls, inside this box.
-export default function AuthShell({ heading, children, footer, wide = false }) {
+// content (a phone held sideways) scrolls, inside this box. `compact`: logo and name on one
+// line, for the tall two-step setup.
+export default function AuthShell({ heading, children, footer, wide = false, compact = false }) {
   const width = wide ? 'max-w-[530px] sm:max-w-[680px]' : 'max-w-[530px]'
   return (
     <div className="auth-screen fixed inset-0 overflow-y-auto overscroll-none bg-[#020b26] text-white">
       <Backdrop />
-      <main className="relative z-10 flex min-h-full flex-col items-center px-4 pb-2 pt-[clamp(0.5rem,3.5svh,3.5rem)] sm:px-5">
-        <div className="auth-head">
+      <main className="relative z-10 flex min-h-full flex-col items-center px-4 pb-2 pt-[calc(var(--auth-top)+3.375rem+var(--auth-gap))] sm:px-5">
+        <div className={`auth-head ${compact ? 'auth-head-row' : ''}`}>
           <Logo tone="dark" className="auth-head-logo" />
           <h1 className="auth-head-title">Welbody</h1>
           <span className="auth-head-bar h-1 w-14 rounded-full bg-[#1f8ff0]" />
@@ -108,19 +109,18 @@ export function AuthAlert({ tone = 'error', icon: Icon, children }) {
   )
 }
 
-// A message area of fixed height: it always takes the same space, so the form
-// below never jumps. It shows `info` until there is a warning or an error.
+// A message, shown in the space AuthShell keeps free above the logo. It is placed over the page,
+// so nothing jumps when it appears and no gap is left in the form when there is none.
 export function AuthNotice({ tone = 'info', icon: Icon, children }) {
-  const empty = children === null || children === undefined || children === false || children === ''
-  const colors = empty ? 'border-transparent'
-    : tone === 'warn' ? 'border-amber-400/40 bg-amber-500/10 text-amber-100'
+  if (!children) return null
+  const colors = tone === 'warn' ? 'border-amber-400/40 bg-amber-500/10 text-amber-100'
     : tone === 'error' ? 'border-red-400/40 bg-red-500/10 text-red-100'
     : 'border-white/10 bg-white/5 text-[#b6c4dc]'
   return (
     <div role={tone === 'info' ? 'status' : 'alert'} aria-live="polite"
-      className={`mb-[var(--auth-gap)] flex h-[3.375rem] items-center gap-2.5 overflow-hidden rounded-xl border px-3 text-[13px] leading-4 sm:px-4 ${colors}`}>
-      {!empty && Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
-      {!empty && <p className="line-clamp-3" title={typeof children === 'string' ? children : undefined}>{children}</p>}
+      className={`absolute inset-x-4 top-[var(--auth-top)] mx-auto flex h-[3.375rem] max-w-[530px] items-center gap-2.5 overflow-hidden rounded-xl border px-3 text-[13px] leading-4 sm:px-4 ${colors}`}>
+      {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+      <p className="line-clamp-3" title={typeof children === 'string' ? children : undefined}>{children}</p>
     </div>
   )
 }

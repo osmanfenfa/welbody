@@ -77,7 +77,7 @@ export default function Login() {
 
   if (mfa) {
     return (
-      <AuthShell heading={mfa.setup ? t('mfa.setupHeading') : t('mfa.heading')}>
+      <AuthShell compact={mfa.setup} heading={mfa.setup ? t('mfa.setupHeading') : t('mfa.heading')}>
         <MfaStep challenge={mfa} onDone={done} onCancel={() => setMfa(null)} />
       </AuthShell>
     )
@@ -114,10 +114,8 @@ export default function Login() {
         <AuthNotice tone={error.type === 'network' ? 'warn' : 'error'} icon={error.type === 'network' ? WifiOff : AlertCircle}>
           {error.msg}
         </AuthNotice>
-      ) : signedOutReason === 'idle' ? (
+      ) : signedOutReason === 'idle' && (
         <AuthNotice tone="warn" icon={Clock}>{t('auth.signedOutIdle', { minutes: idleMinutes })}</AuthNotice>
-      ) : (
-        <AuthNotice /> // keeps its place, so nothing moves when a message appears
       )}
 
       <form onSubmit={handleSubmit} className="space-y-[var(--auth-gap)]" noValidate>
