@@ -2,24 +2,29 @@ import Logo from '../Logo'
 
 // Full-screen dark navy backdrop with the teal waves, logo and title block
 // shared by the sign-in and sign-up pages.
-// The page is anchored to the top and the backdrop is fixed to the window, so
-// nothing moves when a message appears, the keyboard opens or the page scrolls.
-export default function AuthShell({ heading, children, footer }) {
+// The screen is fixed to the window and sized from its height (see .auth-screen in index.css),
+// so everything fits and nothing moves when a message appears or the page changes. The logo
+// sits in the same place on every one of these screens. Only a window too small for the
+// content (a phone held sideways) scrolls, inside this box.
+export default function AuthShell({ heading, children, footer, wide = false }) {
+  const width = wide ? 'max-w-[530px] sm:max-w-[680px]' : 'max-w-[530px]'
   return (
-    <div className="auth-screen relative min-h-[100dvh] bg-[#020b26] text-white">
+    <div className="auth-screen fixed inset-0 overflow-y-auto overscroll-none bg-[#020b26] text-white">
       <Backdrop />
-      <main className="relative z-10 flex min-h-[100dvh] flex-col items-center px-5 pb-10 pt-10 sm:pt-16">
-        <Logo tone="dark" className="h-20 w-auto sm:h-24" />
-        <h1 className="mt-5 text-4xl font-extrabold tracking-tight sm:text-5xl">Welbody</h1>
-        <span className="mt-5 h-1 w-14 rounded-full bg-[#1f8ff0]" />
+      <main className="relative z-10 flex min-h-full flex-col items-center px-4 pb-2 pt-[clamp(0.5rem,3.5svh,3.5rem)] sm:px-5">
+        <div className="auth-head">
+          <Logo tone="dark" className="auth-head-logo" />
+          <h1 className="auth-head-title">Welbody</h1>
+          <span className="auth-head-bar h-1 w-14 rounded-full bg-[#1f8ff0]" />
+        </div>
 
-        <section className="mt-9 w-full max-w-[530px]">
-          {heading && <h2 className="mb-5 text-center text-xl font-bold">{heading}</h2>}
+        <section className={`mt-[calc(var(--auth-gap)*1.2)] w-full ${width}`}>
+          {heading && <h2 className="mb-[var(--auth-gap)] text-center text-lg font-bold leading-6 sm:text-xl sm:leading-6">{heading}</h2>}
           {children}
         </section>
 
-        {footer}
-        <p className="mt-12 text-center text-sm text-[#93a7c7]">
+        {footer && <div className={`mt-[calc(var(--auth-gap)*1.2)] w-full space-y-[var(--auth-gap)] ${width}`}>{footer}</div>}
+        <p className="auth-copyright mt-auto pt-[var(--auth-gap)] text-center text-xs leading-4 text-[#93a7c7]">
           Welbody Hospital Management System &copy; {new Date().getFullYear()}
         </p>
       </main>
@@ -60,21 +65,22 @@ function Backdrop() {
 
 // A tall, rounded input with an icon on the left and an optional control on the right.
 // With `label`, the field's name stays visible above it (the placeholder then shows an example).
-export function AuthField({ icon: Icon, right, label, ...props }) {
+// `half`: shares its row with another field on phones, so the icon is left out there to make room.
+export function AuthField({ icon: Icon, right, label, half = false, className = '', ...props }) {
   const box = (
-    <span className="auth-field flex h-14 items-center gap-3 rounded-xl border border-white/20 bg-[#0b1a3c]/80 px-5 transition focus-within:border-[#2fa9f6] focus-within:ring-2 focus-within:ring-[#2fa9f6]/30">
-      {Icon && <Icon className="h-6 w-6 shrink-0 text-white/90" strokeWidth={2.2} aria-hidden="true" />}
+    <span className="auth-field flex h-[var(--auth-h)] items-center gap-2 rounded-xl border border-white/20 bg-[#0b1a3c]/80 px-3 transition-colors sm:gap-3 sm:px-4 focus-within:border-[#2fa9f6] focus-within:ring-2 focus-within:ring-[#2fa9f6]/30">
+      {Icon && <Icon className={`h-5 w-5 shrink-0 text-white/90 ${half ? 'hidden sm:block' : ''}`} strokeWidth={2.2} aria-hidden="true" />}
       <input
         aria-label={label}
         {...props}
-        className="auth-input h-full min-w-0 flex-1 bg-transparent text-base text-white placeholder-[#7f93b5] focus:outline-none"
+        className="auth-input h-full min-w-0 flex-1 bg-transparent text-base text-white placeholder-[#7f93b5] placeholder:text-sm placeholder:text-ellipsis focus:outline-none"
       />
       {right}
     </span>
   )
   return (
-    <label className="block">
-      {label && <span className="mb-1.5 block px-1 text-sm font-semibold text-[#c9d6ec]">{label}</span>}
+    <label className={`block min-w-0 ${className}`}>
+      {label && <span className="mb-0.5 block truncate px-1 text-[13px] font-semibold leading-4 sm:mb-1 sm:text-sm sm:leading-5 text-[#c9d6ec]">{label}</span>}
       {box}
     </label>
   )
@@ -82,7 +88,7 @@ export function AuthField({ icon: Icon, right, label, ...props }) {
 
 export function AuthDivider({ children }) {
   return (
-    <div className="flex items-center gap-4 text-sm text-[#b6c4dc]">
+    <div className="flex items-center gap-3 text-sm leading-5 text-[#b6c4dc]">
       <span className="h-px flex-1 bg-white/20" />
       <span className="flex flex-wrap items-center justify-center gap-1.5 text-center">{children}</span>
       <span className="h-px flex-1 bg-white/20" />
@@ -112,7 +118,7 @@ export function AuthNotice({ tone = 'info', icon: Icon, children }) {
     : 'border-white/10 bg-white/5 text-[#b6c4dc]'
   return (
     <div role={tone === 'info' ? 'status' : 'alert'} aria-live="polite"
-      className={`mb-4 flex h-[4.5rem] items-center gap-2.5 overflow-hidden rounded-xl border px-4 text-sm leading-5 ${colors}`}>
+      className={`mb-[var(--auth-gap)] flex h-[3.375rem] items-center gap-2.5 overflow-hidden rounded-xl border px-3 text-[13px] leading-4 sm:px-4 ${colors}`}>
       {!empty && Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
       {!empty && <p className="line-clamp-3" title={typeof children === 'string' ? children : undefined}>{children}</p>}
     </div>
@@ -120,9 +126,9 @@ export function AuthNotice({ tone = 'info', icon: Icon, children }) {
 }
 
 export const authPrimaryBtn =
-  'flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-[#0a9bff] text-lg font-bold text-white shadow-lg shadow-[#0a9bff]/25 transition hover:bg-[#2aa8ff] focus:outline-none focus:ring-2 focus:ring-[#7cc8ff] focus:ring-offset-2 focus:ring-offset-[#04123a] disabled:cursor-not-allowed disabled:opacity-60'
+  'flex h-[var(--auth-h)] w-full items-center justify-center gap-3 rounded-xl bg-[#0a9bff] text-lg font-bold text-white shadow-lg shadow-[#0a9bff]/25 transition-colors hover:bg-[#2aa8ff] focus:outline-none focus:ring-2 focus:ring-[#7cc8ff] focus:ring-offset-2 focus:ring-offset-[#04123a] disabled:cursor-not-allowed disabled:opacity-60'
 
 export const authSecondaryBtn =
-  'flex h-14 w-full items-center justify-center gap-3 rounded-xl border border-white/25 bg-white/5 text-base font-semibold text-white transition hover:border-[#2fa9f6] hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#2fa9f6]/40 disabled:opacity-60'
+  'flex h-[var(--auth-h)] w-full items-center justify-center gap-3 rounded-xl border border-white/25 bg-white/5 text-base font-semibold text-white transition-colors hover:border-[#2fa9f6] hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#2fa9f6]/40 disabled:opacity-60'
 
 export const authLink = 'font-bold text-[#22b5ff] hover:text-[#6fd0ff] hover:underline'

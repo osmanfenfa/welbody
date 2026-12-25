@@ -31,7 +31,7 @@ export default function CardPasswordStep({ name, onSubmit, onCancel, cancelLabel
 
   return (
     <div>
-      <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#2fa9f6]/40 bg-[#2fa9f6]/10 px-4 py-3">
+      <div className="mb-[var(--auth-gap)] flex items-start gap-3 rounded-xl border border-[#2fa9f6]/40 bg-[#2fa9f6]/10 px-4 py-3">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#2fa9f6]" />
         <div className="text-sm text-[#d6e6fb]">
           <p className="font-semibold text-white">Welcome{name ? `, ${name}` : ''}</p>
@@ -41,7 +41,7 @@ export default function CardPasswordStep({ name, onSubmit, onCancel, cancelLabel
 
       <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
 
-      <form onSubmit={submit} className="space-y-4" noValidate>
+      <form onSubmit={submit} className="space-y-[var(--auth-gap)]" noValidate>
         <AuthField icon={Lock} type={show ? 'text' : 'password'} placeholder="Password" aria-label="Password"
           value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" autoFocus
           right={

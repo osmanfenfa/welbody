@@ -49,7 +49,7 @@ function Verify({ challenge, onDone, onCancel }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
+    <form onSubmit={submit} className="space-y-[var(--auth-gap)]" noValidate>
       <p className="text-center text-sm text-[#b6c4dc]">{recovery ? t('mfa.recoveryCode') : t('mfa.enterCode')}</p>
       <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
       <CodeInput value={code} onChange={setCode} recovery={recovery} t={t} />
@@ -97,22 +97,21 @@ function Setup({ challenge, onDone, onCancel }) {
   // The QR image is an SVG made by our API; shown through <img> so it can never run script.
   const qr = setup?.qr_svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(setup.qr_svg)}` : null
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
+    <form onSubmit={submit} className="space-y-[var(--auth-gap)]" noValidate>
       <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
       <ol className="space-y-1 text-sm text-[#d6e6fb]">
         <li>{t('mfa.setupStep1')}</li>
         <li>{t('mfa.setupStep2')}</li>
       </ol>
       <div className="flex justify-center">
-        {qr ? <img src={qr} alt="QR code" width={200} height={200} className="rounded-xl bg-white p-2" />
-          : !error && <div className="flex h-[200px] w-[200px] items-center justify-center"><LoadingSpinner /></div>}
+        {/* Same size while loading, so nothing below it moves. */}
+        {qr ? <img src={qr} alt="QR code" className="h-[clamp(9rem,24svh,12.5rem)] w-[clamp(9rem,24svh,12.5rem)] rounded-xl bg-white p-2" />
+          : <div className="flex h-[clamp(9rem,24svh,12.5rem)] w-[clamp(9rem,24svh,12.5rem)] items-center justify-center">{!error && <LoadingSpinner />}</div>}
       </div>
-      {setup && (
-        <details className="text-xs text-[#93a7c7]">
-          <summary className="cursor-pointer">{t('mfa.cantScan')}</summary>
-          <code className="mt-1 block break-all rounded bg-[#0b1a3c] px-2 py-1 font-mono text-sm text-white select-all">{setup.secret}</code>
-        </details>
-      )}
+      <div className="text-center text-xs text-[#93a7c7]">
+        {t('mfa.cantScan')}
+        <code className="mt-1 block h-10 break-all rounded bg-[#0b1a3c] px-2 font-mono text-sm leading-5 text-white select-all">{setup?.secret}</code>
+      </div>
       <p className="text-sm text-[#d6e6fb]">{t('mfa.setupStep3')}</p>
       <CodeInput value={code} onChange={setCode} t={t} />
       <button type="submit" disabled={busy || code.trim().length !== 6 || !setup} className={authPrimaryBtn}>
@@ -130,7 +129,7 @@ function RecoveryCodes({ codes, onDone }) {
     try { await navigator.clipboard.writeText(codes.join('\n')); setCopied(true) } catch { /* select manually */ }
   }
   return (
-    <div className="space-y-4">
+    <div className="space-y-[var(--auth-gap)]">
       <h3 className="text-center text-lg font-bold">{t('mfa.saveCodes')}</h3>
       <p className="text-center text-sm text-[#b6c4dc]">{t('mfa.saveCodesNote')}</p>
       <ul className="grid grid-cols-2 gap-2 rounded-xl bg-[#0b1a3c] p-4 font-mono text-sm select-all">

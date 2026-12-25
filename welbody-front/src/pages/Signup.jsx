@@ -82,42 +82,41 @@ export default function Signup() {
 
   return (
     <AuthShell
+      wide
       heading={t('auth.signupHeading')}
       footer={
-        <div className="mt-7 w-full max-w-[530px] space-y-4">
+        <>
           <AuthDivider>
             {t('auth.haveAccount')} <Link to="/login" className={authLink}>{t('auth.signIn')}</Link>
           </AuthDivider>
           <div className="flex justify-center"><LanguageSelect dark /></div>
-        </div>
+        </>
       }
     >
       {error
         ? <AuthNotice tone="error" icon={AlertCircle}>{error}</AuthNotice>
         : <AuthNotice icon={ShieldCheck}>{t('auth.signupNote')}</AuthNotice>}
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <AuthField icon={Building2} type="text" label={t('auth.hospitalName')} placeholder={t('auth.hospitalExample')}
+      <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-x-2 gap-y-[var(--auth-gap)] sm:gap-x-4" noValidate>
+        <AuthField className="col-span-2 sm:col-span-1" icon={Building2} type="text" label={t('auth.hospitalName')} placeholder={t('auth.hospitalExample')}
           value={form.hospital_name} onChange={set('hospital_name')} autoComplete="organization" autoFocus />
-        <AuthField icon={User} type="text" label={t('auth.fullName')} placeholder={t('auth.fullNameExample')}
+        <AuthField half icon={User} type="text" label={t('auth.fullName')} placeholder={t('auth.fullNameExample')}
           value={form.full_name} onChange={set('full_name')} autoComplete="name" />
-        <AuthField icon={AtSign} type="text" label={t('auth.username')} placeholder={t('auth.usernameExample')}
+        <AuthField half icon={AtSign} type="text" label={t('auth.username')} placeholder={t('auth.usernameExample')}
           value={form.username} onChange={set('username')} autoComplete="username" />
-        <AuthField icon={Mail} type="email" label={t('auth.email')} placeholder="name@example.org"
+        <AuthField className="col-span-2 sm:col-span-1" icon={Mail} type="email" label={t('auth.email')} placeholder="name@example.org"
           value={form.email} onChange={set('email')} autoComplete="email" />
-        <AuthField icon={Lock} type={showPassword ? 'text' : 'password'} label={t('auth.newPassword')} placeholder={t('auth.passwordMin')} aria-describedby="pw-hint"
+        <AuthField half icon={Lock} type={showPassword ? 'text' : 'password'} label={t('auth.newPassword')} placeholder={t('auth.passwordMin')} aria-describedby="pw-hint"
           value={form.password} onChange={set('password')} autoComplete="new-password"
           right={<Reveal shown={showPassword} onToggle={() => setShowPassword((s) => !s)} />} />
-        <AuthField icon={Lock} type={showConfirm ? 'text' : 'password'} label={t('auth.confirmPassword')} placeholder={t('auth.confirmExample')}
+        <AuthField half icon={Lock} type={showConfirm ? 'text' : 'password'} label={t('auth.confirmPassword')} placeholder={t('auth.confirmExample')}
           value={form.confirm_password} onChange={set('confirm_password')} autoComplete="new-password"
           right={<Reveal shown={showConfirm} onToggle={() => setShowConfirm((s) => !s)} />} />
 
-        <p id="pw-hint" className="px-1 text-xs text-[#93a7c7]">{t('auth.passwordHint')}</p>
-        <div className="pt-2">
-          <button type="submit" disabled={loading} className={authPrimaryBtn}>
-            {loading ? <LoadingSpinner size="sm" /> : <><UserPlus className="h-6 w-6" /> {t('auth.createAdmin')}</>}
-          </button>
-        </div>
+        <p id="pw-hint" className="col-span-2 px-1 text-xs leading-4 text-[#93a7c7]">{t('auth.passwordHint')}</p>
+        <button type="submit" disabled={loading} className={`col-span-2 ${authPrimaryBtn}`}>
+          {loading ? <LoadingSpinner size="sm" /> : <><UserPlus className="h-6 w-6" /> {t('auth.createAdmin')}</>}
+        </button>
       </form>
     </AuthShell>
   )

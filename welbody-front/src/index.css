@@ -53,7 +53,29 @@
 }
 
 /* Sign-in / sign-up screens: geometric display font, and keep browser autofill dark. */
-.auth-screen { font-family: 'Figtree', 'Inter', system-ui, sans-serif; }
+.auth-screen {
+  font-family: 'Figtree', 'Inter', system-ui, sans-serif;
+  /* Every size follows the window height, so the whole screen fits without scrolling. svh does
+     not change when a phone's address bar hides, so nothing moves then either. */
+  --auth-h: clamp(2.5rem, 5.8svh, 3.5rem);
+  --auth-gap: clamp(0.375rem, 1.4svh, 1.125rem);
+}
+/* The page itself never scrolls behind these screens (no scrollbar, no gutter, no bounce). */
+html:has(.auth-screen) { overflow: hidden; scrollbar-gutter: auto; background: #020b26; }
+.auth-head { @apply flex shrink-0 flex-col items-center; gap: calc(var(--auth-gap) * 0.8); }
+.auth-head-logo { height: clamp(2.25rem, 9svh, 6rem); width: auto; }
+.auth-head-title { @apply font-extrabold tracking-tight; font-size: clamp(1.5rem, 4.6svh, 3rem); line-height: 1.1; }
+/* Short windows and small phones: logo and name side by side. */
+@media (max-height: 700px) {
+  .auth-head { flex-direction: row; gap: 0.625rem; }
+  .auth-head-bar { display: none; }
+  .auth-head-logo { height: 2.25rem; }
+}
+@media (max-height: 600px) {
+  .auth-screen { --auth-gap: 0.25rem; }
+  .auth-head-logo { height: 1.75rem; }
+  .auth-copyright { display: none; }
+}
 .auth-input:-webkit-autofill,
 .auth-input:-webkit-autofill:hover,
 .auth-input:-webkit-autofill:focus {

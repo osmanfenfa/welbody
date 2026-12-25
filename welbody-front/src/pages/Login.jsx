@@ -102,12 +102,12 @@ export default function Login() {
     <AuthShell
       heading={t('auth.signInHeading')}
       footer={
-        <div className="mt-7 w-full max-w-[530px] space-y-4">
+        <>
           <AuthDivider>
             {t('auth.firstTime')} <Link to="/signup" className={authLink}>{t('auth.createAdmin')}</Link>
           </AuthDivider>
           <div className="flex justify-center"><LanguageSelect dark /></div>
-        </div>
+        </>
       }
     >
       {error.msg ? (
@@ -120,7 +120,7 @@ export default function Login() {
         <AuthNotice icon={Info}>{t('auth.loginInfo')}</AuthNotice>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-[var(--auth-gap)]" noValidate>
         <AuthField icon={User} type="text" label={t('auth.username')} placeholder={t('auth.usernameExample')}
           value={form.username} onChange={set('username')} autoComplete="username" autoFocus />
         <AuthField icon={Lock} type={showPassword ? 'text' : 'password'} label={t('auth.password')} placeholder={t('auth.passwordPlaceholder')}
@@ -133,14 +133,12 @@ export default function Login() {
             </button>
           } />
 
-        <div className="pt-2">
-          <button type="submit" disabled={loading} className={authPrimaryBtn}>
-            {loading ? <LoadingSpinner size="sm" /> : <><LogIn className="h-6 w-6" /> {t('auth.signIn')}</>}
-          </button>
-        </div>
+        <button type="submit" disabled={loading} className={authPrimaryBtn}>
+          {loading ? <LoadingSpinner size="sm" /> : <><LogIn className="h-6 w-6" /> {t('auth.signIn')}</>}
+        </button>
       </form>
 
-      <div className="my-5"><AuthDivider>{t('auth.or')}</AuthDivider></div>
+      <div className="my-[var(--auth-gap)]"><AuthDivider>{t('auth.or')}</AuthDivider></div>
 
       <button type="button" className={authSecondaryBtn}
         onClick={() => { setError({ msg: '', type: 'error' }); setScanning(true) }}>
