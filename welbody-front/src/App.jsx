@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { I18nProvider } from './i18n/I18nProvider'
 import Layout from './components/Layout'
@@ -50,11 +50,18 @@ const FreeCare = lazy(() => import('./pages/ops/FreeCare'))
 const StockForecast = lazy(() => import('./pages/ops/StockForecast'))
 const Equipment = lazy(() => import('./pages/ops/Equipment'))
 const Results = lazy(() => import('./pages/ops/Results'))
+const Hospitals = lazy(() => import('./pages/platform/Hospitals'))
+const HospitalDetail = lazy(() => import('./pages/platform/HospitalDetail'))
+const PlatformActivity = lazy(() => import('./pages/platform/Activity'))
 
 function ProtectedRoute({ children, roles }) {
-  const { isAuthenticated, user, restoring } = useAuth()
+  const { isAuthenticated, user, restoring, pageOn } = useAuth()
+  const { pathname } = useLocation()
   if (restoring) return <PageLoader />
   if (!isAuthenticated) return <Navigate to="/login" replace />
+  // The Super Admin has pages of their own and no others.
+  if (user.role === 'SUPER_ADMIN' && !roles?.includes('SUPER_ADMIN')) return <Navigate to="/platform" replace />
+  if (!pageOn(pathname)) return <Navigate to="/dashboard" replace />
   if (roles && !roles.includes(user?.role)) return <Navigate to="/dashboard" replace />
   return <Layout>{children}</Layout>
 }
@@ -107,6 +114,9 @@ function AppRoutes() {
       <Route path="/wards" element={<ProtectedRoute roles={['ADMIN','DOCTOR','ATTENDING_DOCTOR','NURSE','SURGEON','TRIAGE']}><Wards /></ProtectedRoute>} />
       <Route path="/handover" element={<ProtectedRoute roles={['DOCTOR','ATTENDING_DOCTOR','NURSE','SURGEON','TRIAGE']}><Handover /></ProtectedRoute>} />
       <Route path="/free-care" element={<ProtectedRoute roles={['ADMIN','TRIAGE']}><FreeCare /></ProtectedRoute>} />
+      <Route path="/platform" element={<ProtectedRoute roles={['SUPER_ADMIN']}><Hospitals /></ProtectedRoute>} />
+      <Route path="/platform/hospitals/:id" element={<ProtectedRoute roles={['SUPER_ADMIN']}><HospitalDetail /></ProtectedRoute>} />
+      <Route path="/platform/activity" element={<ProtectedRoute roles={['SUPER_ADMIN']}><PlatformActivity /></ProtectedRoute>} />
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

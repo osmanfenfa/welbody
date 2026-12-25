@@ -87,6 +87,8 @@ class Settings:
 
         # Two-step sign-in (authenticator app) for ADMIN accounts.
         self.ADMIN_MFA_REQUIRED: bool = _bool("ADMIN_MFA_REQUIRED", True)
+        # A new hospital waits until the Super Admin approves it (app/api/platform.py).
+        self.HOSPITAL_APPROVAL_REQUIRED: bool = _bool("HOSPITAL_APPROVAL_REQUIRED", True)
         self.MFA_ISSUER: str = os.getenv("MFA_ISSUER", "Welbody")
 
         # Sign out after this long without activity. The browser signs out after

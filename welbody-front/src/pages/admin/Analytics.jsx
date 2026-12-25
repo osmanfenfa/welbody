@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Users, UserPlus, Calendar, Stethoscope, FlaskConical, Pill, ClipboardList, AlertTriangle, MessageSquareWarning, Download } from 'lucide-react'
 import { getAnalytics } from '../../api/admin'
+import { useAuth } from '../../contexts/AuthContext'
 import StatCard from '../../components/StatCard'
 import { PageLoader } from '../../components/LoadingSpinner'
 import { BarList, DailyLineChart, DataTable } from '../../components/charts'
@@ -22,6 +23,7 @@ const pct = (v) => (v == null ? '—' : `${v}%`)
 const sum = (series) => series.reduce((s, d) => s + d.count, 0)
 
 export default function Analytics() {
+  const { pageOn } = useAuth()
   const [days, setDays] = useState(30)
   const [result, setResult] = useState({ days: null, data: null, error: '' })
   const [asTable, setAsTable] = useState(false)
@@ -50,7 +52,7 @@ export default function Analytics() {
           ))}
         </div>
         <button onClick={() => setAsTable(t => !t)} className="btn-secondary text-xs">{asTable ? 'Show charts' : 'Show as tables'}</button>
-        <Link to="/admin/export" className="btn-secondary text-xs"><Download className="h-4 w-4" />Export data</Link>
+        {pageOn('/admin/export') && <Link to="/admin/export" className="btn-secondary text-xs"><Download className="h-4 w-4" />Export data</Link>}
       </div>
 
       {loading ? <PageLoader /> : error ? <p className="text-red-600 text-sm">{error}</p> : (

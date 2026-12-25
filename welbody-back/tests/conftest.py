@@ -30,6 +30,7 @@ os.environ["LOG_LEVEL"] = "WARNING"
 # Tests that need them turn these on (see test_security.py); everything else signs in
 # with a password only and is never rate limited.
 os.environ["ADMIN_MFA_REQUIRED"] = "false"
+os.environ["HOSPITAL_APPROVAL_REQUIRED"] = "false"  # test_platform.py turns it on
 os.environ["LOGIN_ATTEMPTS_PER_IP"] = "100000"
 os.environ["SIGNUPS_PER_IP_PER_HOUR"] = "100000"
 os.environ["FIELD_ENCRYPTION_KEYS"] = "k0bF0n2qk0mQ3gS1Tq6Jb2e3m2nZQ3m6c8q3m3lB9dE="

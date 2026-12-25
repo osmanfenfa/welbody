@@ -12,7 +12,7 @@ export default function Sidebar() {
   const { t } = useT()
   const { pathname } = useLocation()
   const { mode, install } = useInstall()
-  const groups = menuFor(user?.role)
+  const groups = menuFor(user)
 
   return (
     <aside className="hidden h-full w-64 shrink-0 flex-col bg-slate-800 lg:flex">
@@ -56,7 +56,7 @@ export default function Sidebar() {
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-white">{user?.full_name || user?.username}</p>
-            <p className="truncate text-xs text-slate-400">{user?.role?.replace('_', ' ')}</p>
+            <p className="truncate text-xs text-slate-400">{user?.role?.replace('_', ' ')}{user?.hospital_name ? ` · ${user.hospital_name}` : ''}</p>
           </div>
         </div>
       </div>

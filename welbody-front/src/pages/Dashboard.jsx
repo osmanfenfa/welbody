@@ -16,51 +16,58 @@ import { pharmacySummary } from '../api/pharmacy'
 import { Link } from 'react-router-dom'
 import { parseServerDate, fmtTime } from '../utils/dates'
 
+// Appointments switched off for this hospital: nothing to ask the server for.
+const todaysAppointments = (on) => (on ? getTodayAppts() : Promise.resolve({ data: { appointments: [] } }))
+
 function AdminDashboard() {
+  const { pageOn } = useAuth()
+  const showAppts = pageOn('/appointments')
   const [k, setK] = useState(null)
   const [appts, setAppts] = useState([])
   const [loading, setLoading] = useState(true)
   useEffect(() => {
-    Promise.all([getAnalytics({ days: 30 }), getTodayAppts()])
+    Promise.all([getAnalytics({ days: 30 }), todaysAppointments(showAppts)])
       .then(([an, a]) => { setK(an.data.kpis); setAppts(a.data.appointments.slice(0, 5)) })
       .finally(() => setLoading(false))
-  }, [])
+  }, [showAppts])
   if (loading) return <PageLoader />
   return (
     <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <StatCard label="Active Staff" value={k?.staff_active} icon={Users} color="primary" trend={`${k?.departments ?? 0} departments`} />
-        <StatCard label="Appointments Today" value={k?.appointments_today} icon={Calendar} color="blue" />
+        {showAppts && <StatCard label="Appointments Today" value={k?.appointments_today} icon={Calendar} color="blue" />}
         <StatCard label="Patients" value={k?.patients_total} icon={Building2} color="green" trend={`${k?.patients_new ?? 0} new in 30 days`} />
         <StatCard label="Open Complaints" value={k?.open_complaints} icon={MessageSquareWarning} color={k?.open_complaints ? 'red' : 'purple'} trend={`${k?.open_suggestions ?? 0} open suggestions`} />
       </div>
       <div className="flex gap-2 mb-4">
         <Link to="/admin/analytics" className="btn-secondary text-xs"><BarChart3 className="h-4 w-4" />Full analytics</Link>
-        <Link to="/admin/export" className="btn-secondary text-xs"><Download className="h-4 w-4" />Export data</Link>
+        {pageOn('/admin/export') && <Link to="/admin/export" className="btn-secondary text-xs"><Download className="h-4 w-4" />Export data</Link>}
       </div>
-      <TodayAppointments appts={appts} />
+      {showAppts && <TodayAppointments appts={appts} />}
     </>
   )
 }
 
 function DoctorDashboard() {
+  const { pageOn } = useAuth()
+  const showAppts = pageOn('/appointments')
   const [appts, setAppts] = useState([])
   const [patients, setPatients] = useState([])
   const [loading, setLoading] = useState(true)
   useEffect(() => {
-    Promise.all([getTodayAppts(), listPatients({ limit: 5 })])
+    Promise.all([todaysAppointments(showAppts), listPatients({ limit: 5 })])
       .then(([a, p]) => { setAppts(a.data.appointments.slice(0, 5)); setPatients(p.data.patients || []) })
       .finally(() => setLoading(false))
-  }, [])
+  }, [showAppts])
   if (loading) return <PageLoader />
   return (
     <>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
-        <StatCard label="Appointments Today" value={appts.length} icon={Calendar} color="blue" />
+        {showAppts && <StatCard label="Appointments Today" value={appts.length} icon={Calendar} color="blue" />}
         <StatCard label="Patients" value={patients.length} icon={Users} color="primary" />
         <StatCard label="Pending Results" value="—" icon={FlaskConical} color="orange" />
       </div>
-      <TodayAppointments appts={appts} />
+      {showAppts && <TodayAppointments appts={appts} />}
     </>
   )
 }
@@ -128,15 +135,17 @@ function PharmacistDashboard() {
 }
 
 function TriageDashboard() {
+  const { pageOn } = useAuth()
+  const showAppts = pageOn('/appointments')
   const [patients, setPatients] = useState([])
   const [total, setTotal] = useState(0)
   const [appts, setAppts] = useState([])
   const [loading, setLoading] = useState(true)
   useEffect(() => {
-    Promise.all([listPatients({ limit: 100 }), getTodayAppts()])
+    Promise.all([listPatients({ limit: 100 }), todaysAppointments(showAppts)])
       .then(([p, a]) => { setPatients(p.data.patients || []); setTotal(p.data.total || 0); setAppts(a.data.appointments || []) })
       .finally(() => setLoading(false))
-  }, [])
+  }, [showAppts])
   if (loading) return <PageLoader />
   const today = new Date().toDateString()
   const registeredToday = patients.filter(p => parseServerDate(p.created_at)?.toDateString() === today).length
@@ -145,9 +154,9 @@ function TriageDashboard() {
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
         <StatCard label="Total Patients" value={total} icon={Users} color="primary" />
         <StatCard label="Today's Registrations" value={registeredToday} icon={Activity} color="blue" />
-        <StatCard label="Appointments Today" value={appts.length} icon={Calendar} color="green" />
+        {showAppts && <StatCard label="Appointments Today" value={appts.length} icon={Calendar} color="green" />}
       </div>
-      <TodayAppointments appts={appts.slice(0, 8)} />
+      {showAppts && <TodayAppointments appts={appts.slice(0, 8)} />}
     </>
   )
 }
@@ -192,15 +201,17 @@ const dashboardByRole = {
 }
 
 export default function Dashboard() {
-  const { user } = useAuth()
+  const { user, pageOn } = useAuth()
   const RoleDashboard = dashboardByRole[user?.role]
+  const off = (user?.role === 'LAB_TECHNICIAN' && !pageOn('/lab')) || (user?.role === 'PHARMACIST' && !pageOn('/pharmacy'))
   return (
     <div>
       <div className="mb-6">
         <h2 className="text-xl font-bold text-slate-900">Good {getGreeting()}, {user?.username}</h2>
         <p className="text-sm text-slate-500 mt-0.5">{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
       </div>
-      {RoleDashboard ? <RoleDashboard /> : <p className="text-slate-500">Welcome, {user?.username}</p>}
+      {off ? <p className="card px-5 py-8 text-center text-sm text-slate-500">Your main page is switched off for this hospital. Ask your administrator.</p>
+        : RoleDashboard ? <RoleDashboard /> : <p className="text-slate-500">Welcome, {user?.username}</p>}
     </div>
   )
 }

@@ -30,8 +30,9 @@ from jwt import PyJWTError as JWTError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import normalize_role
+from app.core.security import SUPER_ADMIN, normalize_role
 from app.models.user import User
+from app.services import hospital_status
 
 STEP_SECONDS = 30
 DIGITS = 6
@@ -132,7 +133,9 @@ def is_enabled(user: User) -> bool:
 
 
 def required_for(user: User) -> bool:
-    return is_enabled(user) or (settings.ADMIN_MFA_REQUIRED and normalize_role(user.role) == "ADMIN")
+    # Always for the Super Admin, whatever the settings say: that account reaches every hospital.
+    role = normalize_role(user.role)
+    return is_enabled(user) or role == SUPER_ADMIN or (settings.ADMIN_MFA_REQUIRED and role == "ADMIN")
 
 
 # ── The short-lived token between the password step and the code step ───────
@@ -155,6 +158,7 @@ def user_from_token(db: Session, token: str) -> User:
     user = db.query(User).filter(User.user_id == claims["sub"]).first()
     if not user or not user.is_active:
         raise _EXPIRED
+    hospital_status.ensure_open(db, user)
     return user
 
 

@@ -65,6 +65,18 @@ function Verify({ challenge, onDone, onCancel }) {
   )
 }
 
+// Each request makes a new secret on the server and cancels the one before it. Ask once per
+// sign-in, so the key on the screen is always the one the server checks the code against.
+let asked = { token: null, reply: null }
+function setupOnce(token) {
+  if (asked.token !== token) {
+    const reply = mfaSetup(token)
+    asked = { token, reply }
+    reply.catch(() => { if (asked.reply === reply) asked = { token: null, reply: null } })
+  }
+  return asked.reply
+}
+
 function Setup({ challenge, onDone, onCancel }) {
   const { t } = useT()
   const { startSession } = useAuth()
@@ -76,7 +88,7 @@ function Setup({ challenge, onDone, onCancel }) {
 
   useEffect(() => {
     let live = true
-    mfaSetup(challenge.token)
+    setupOnce(challenge.token)
       .then(({ data }) => { if (live) setSetup(data) })
       .catch((err) => { if (live) setError(errorText(err, t)) })
     return () => { live = false }

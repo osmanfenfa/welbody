@@ -9,6 +9,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.core import password_policy, rate_limit
+from app.core.config import settings
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.core.security import ROLE_PERMISSIONS, STAFF_ROLES, SYSTEM_ROLES, normalize_role
 from app.models.hospital import Hospital
@@ -29,7 +30,7 @@ from app.schemas.admin import (
 from app.db.tenant import system_access
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService, utcnow
-from app.services import login_flow, photo_service, staff_import_service
+from app.services import hospital_status, login_flow, photo_service, staff_import_service
 from app.utils.auth_utils import hash_password
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -57,7 +58,8 @@ def _user_in_hospital_or_404(db: Session, user_id: str, hospital_id: str) -> Use
              dependencies=[Depends(rate_limit.signup)])
 def admin_signup(payload: AdminSignupRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     """Register a new hospital and its first admin account. Each hospital's data is isolated.
-    With ADMIN_MFA_REQUIRED the account is created, then the answer is 428 mfa_setup_required."""
+    With HOSPITAL_APPROVAL_REQUIRED the hospital waits for the Super Admin: the answer is 202 and
+    nobody can sign in yet. Otherwise it starts at once (428 mfa_setup_required for the admin)."""
     password_policy.check(payload.password, [payload.username, payload.hospital_name, payload.email])
     # Creates a new tenant: the global username check and the inserts run before any hospital context exists.
     with system_access(db):
@@ -65,7 +67,9 @@ def admin_signup(payload: AdminSignupRequest, request: Request, response: Respon
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
 
         hospital_id = f"HOSP-{uuid4().hex[:8].upper()}"
-        hospital = Hospital(hospital_id=hospital_id, name=payload.hospital_name, email=payload.email, is_active=True)
+        waiting = settings.HOSPITAL_APPROVAL_REQUIRED
+        hospital = Hospital(hospital_id=hospital_id, name=payload.hospital_name, email=payload.email, is_active=not waiting,
+                            status=hospital_status.PENDING if waiting else hospital_status.ACTIVE)
         new_admin = User(
             user_id=f"USR-{uuid4().hex[:8].upper()}",
             username=payload.username,
@@ -88,6 +92,9 @@ def admin_signup(payload: AdminSignupRequest, request: Request, response: Respon
             ip_address=request.client.host if request.client else None,
             details=f"Hospital {hospital_id} ({payload.hospital_name}) registered",
         )
+        if waiting:
+            return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content={
+                "status": hospital_status.PENDING, "message": hospital_status.message(hospital_status.PENDING)})
         return login_flow.finish(db, request, response, new_admin, "LOGIN", "/admin/signup")
 
 
@@ -100,7 +107,7 @@ def admin_login(payload: AdminLoginRequest, request: Request, response: Response
 
 @router.get("/roles/permissions", response_model=RolePermissionsResponse)
 def get_role_permissions(current_user: dict = Depends(require_permission("admin.role.manage"))):
-    return {"roles": ROLE_PERMISSIONS}
+    return {"roles": {r: p for r, p in ROLE_PERMISSIONS.items() if r in SYSTEM_ROLES}}
 
 
 class HospitalDetails(BaseModel):

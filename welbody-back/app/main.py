@@ -38,6 +38,7 @@ from app.api.records import admin_router as admin_patients_router, router as rec
 from app.api.ops_services import router as ops_services_router  # noqa: E402
 from app.api.ops_staff import router as ops_staff_router  # noqa: E402
 from app.api.ops_tasks import router as ops_tasks_router  # noqa: E402
+from app.api.platform import router as platform_router  # noqa: E402
 from app.api.training import router as training_router  # noqa: E402
 from app.api.ops_wards import router as ops_wards_router  # noqa: E402
 from app.services import monitor_service  # noqa: E402
@@ -169,6 +170,7 @@ for router in (
     analytics_router, assignments_router, badges_router, directory_router, feedback_router, lab_catalog_router,
     fhir_router, security_router, records_router, admin_patients_router,
     ops_staff_router, ops_wards_router, ops_tasks_router, ops_services_router, training_router,
+    platform_router,
 ):
     app.include_router(router)
 

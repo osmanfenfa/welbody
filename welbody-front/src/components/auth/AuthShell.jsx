@@ -25,7 +25,7 @@ export default function AuthShell({ heading, children, footer, wide = false }) {
 
         {footer && <div className={`mt-[calc(var(--auth-gap)*1.2)] w-full space-y-[var(--auth-gap)] ${width}`}>{footer}</div>}
         <p className="auth-copyright mt-auto pt-[var(--auth-gap)] text-center text-xs leading-4 text-[#93a7c7]">
-          Welbody Hospital Management System &copy; {new Date().getFullYear()}
+          Welbody &copy; {new Date().getFullYear()}
         </p>
       </main>
     </div>

@@ -3,9 +3,11 @@ from typing import Optional
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.security import has_permissions, normalize_role
+from app.core import features
+from app.core.security import SUPER_ADMIN, has_permissions, normalize_role
 from app.db.session import get_db
-from app.db.tenant import set_tenant, system_access
+from app.db.tenant import set_platform, set_tenant, system_access
+from app.models.hospital import Hospital
 from app.models.user import User
 from app.utils.auth_utils import decode_token
 
@@ -22,6 +24,8 @@ def get_current_user(
 
     The user is re-read from the database on every request, so deactivating a user
     or changing their role takes effect immediately rather than when the token expires.
+    The same goes for their hospital: suspended means no request works, and a feature the
+    Super Admin switched off is refused here, for every endpoint at once.
     """
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(
@@ -33,9 +37,17 @@ def get_current_user(
     # The hospital is not known until the user is loaded; after that, RLS scopes the
     # whole request to that user's hospital.
     with system_access(db):
-        user = db.query(User).filter(User.user_id == claims["sub"]).first()
-    set_tenant(db, user.hospital_id if user else None)
-    if not user or not user.is_active:
+        found = (db.query(User, Hospital.status, Hospital.disabled_features)
+                 .outerjoin(Hospital, Hospital.hospital_id == User.hospital_id)
+                 .filter(User.user_id == claims["sub"]).first())
+    user, hospital_state, disabled = found or (None, None, None)
+    platform = bool(user) and normalize_role(user.role) == SUPER_ADMIN
+    if platform and not user.hospital_id:
+        set_platform(db)
+    else:
+        set_tenant(db, user.hospital_id if user else None)
+    if (not user or not user.is_active or (platform and user.hospital_id)
+            or (user.hospital_id and hospital_state != "active")):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
@@ -48,6 +60,10 @@ def get_current_user(
         "hospital_id": user.hospital_id,
     }
     request.state.user = current  # read by the audit middleware
+    off = features.blocked_by(request.scope["path"], request.method, features.parse(disabled))
+    if off:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail=f"{off.name} is switched off for your hospital.")
     return current
 
 

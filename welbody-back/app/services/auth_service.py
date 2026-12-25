@@ -12,14 +12,15 @@ from typing import Optional
 from uuid import uuid4
 
 from fastapi import HTTPException, Response, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.security import normalize_role, permissions_for
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
-from app.services import device_service
+from app.core import features
+from app.services import device_service, hospital_status
 from app.utils.auth_utils import (
     burn_password_check,
     decode_token,
@@ -146,7 +147,7 @@ class AuthService:
             raise _SESSION_EXPIRED
 
         user = db.query(User).filter(User.user_id == record.user_id).first()
-        if not user or not user.is_active:
+        if not user or not user.is_active or not hospital_status.is_open(db, user):
             AuthService.revoke_family(db, record.family_id)
             db.commit()
             raise _SESSION_EXPIRED
@@ -190,6 +191,7 @@ class AuthService:
     @staticmethod
     def auth_payload(user: User) -> dict:
         role = normalize_role(user.role)
+        hospital = hospital_status.of(object_session(user), user)
         return {
             "access_token": encode_access_token(user.user_id, role, username=user.username, hospital_id=user.hospital_id),
             "token_type": "bearer",
@@ -198,6 +200,8 @@ class AuthService:
             "username": user.username,
             "role": role,
             "hospital_id": user.hospital_id,
+            "hospital_name": hospital.name if hospital else None,
+            "disabled_features": features.parse(hospital.disabled_features) if hospital else [],
             "permissions": permissions_for(role),
             "idle_timeout_minutes": settings.IDLE_TIMEOUT_MINUTES,
             "mfa_enabled": bool(user.mfa_enabled_at),

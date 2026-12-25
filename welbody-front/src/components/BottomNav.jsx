@@ -35,7 +35,7 @@ function MoreSheet({ onClose, tabIds }) {
   const signOut = useSignOut()
   const { mode, install } = useInstall()
   const [permission, setPermission] = useState(notificationsSupported() ? Notification.permission : 'unsupported')
-  const groups = menuFor(user?.role)
+  const groups = menuFor(user)
     .map(g => ({ ...g, items: g.items.filter(i => !tabIds.has(i.id)) }))
     .filter(g => g.items.length)
 
@@ -122,7 +122,7 @@ export default function BottomNav() {
   const { pathname } = useLocation()
   const { unread } = useNotifications()
   const [open, setOpen] = useState(false)
-  const tabs = tabsFor(user?.role)
+  const tabs = tabsFor(user)
   const tabIds = new Set(tabs.map(x => x.id))
   const inTabs = tabs.some(x => isActive(x.to, pathname))
 

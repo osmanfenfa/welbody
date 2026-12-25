@@ -12,7 +12,7 @@ const proxyRoutes = [
   '/inventory', '/appointments', '/departments',
   '/directory', '/care-assignments', '/feedback', '/fhir', '/records',
   '/rota', '/leave', '/announcements', '/credentials', '/workload', '/wards',
-  '/handover', '/tasks', '/notifications', '/free-care', '/stock', '/equipment', '/training', '/push', '/support',
+  '/handover', '/tasks', '/notifications', '/free-care', '/stock', '/equipment', '/training', '/push', '/support', '/platform',
 ]
 
 // Some app pages share a prefix with the API (/admin/users, /appointments, ...).

@@ -9,6 +9,8 @@ that setting in step with the SQLAlchemy session:
 - `system_access(db)` lifts the restriction for a block, for the few flows that run
   before the hospital is known (login, token refresh, signup) or that need
   hospital-wide uniqueness (ID generation). Keep these blocks small.
+- `set_platform(db)` is for the Super Admin: hospitals, accounts and its own log across all
+  hospitals, and no rows at all from any other table (migration 0011).
 
 The values are stored on the session and applied with `set_config(..., is_local => true)`
 at the start of every transaction, so they end with the transaction and can never leak
@@ -26,8 +28,10 @@ from sqlalchemy.orm import Session
 
 _TENANT = "rls_hospital_id"
 _BYPASS = "rls_bypass"
+_PLATFORM = "rls_platform"
 _APPLY_SQL = text(
-    "SELECT set_config('app.hospital_id', :hospital_id, true), set_config('app.rls_bypass', :bypass, true)"
+    "SELECT set_config('app.hospital_id', :hospital_id, true), set_config('app.rls_bypass', :bypass, true), "
+    "set_config('app.platform', :platform, true)"
 )
 
 
@@ -35,6 +39,7 @@ def _params(db: Session) -> dict:
     return {
         "hospital_id": db.info.get(_TENANT) or "",
         "bypass": "on" if db.info.get(_BYPASS) else "off",
+        "platform": "on" if db.info.get(_PLATFORM) else "off",
     }
 
 
@@ -55,6 +60,14 @@ def _apply_on_begin(session: Session, transaction, connection) -> None:
 def set_tenant(db: Session, hospital_id: Optional[str]) -> None:
     db.info[_TENANT] = hospital_id or ""
     db.info[_BYPASS] = False
+    db.info[_PLATFORM] = False
+    _apply_now(db)
+
+
+def set_platform(db: Session) -> None:
+    db.info[_TENANT] = ""
+    db.info[_BYPASS] = False
+    db.info[_PLATFORM] = True
     _apply_now(db)
 
 

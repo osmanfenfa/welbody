@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect } from 'rea
 import { login as apiLogin, logout as apiLogout, adminSignup as apiSignup, badgeLogin as apiBadgeLogin, mfaVerify as apiMfaVerify } from '../api/auth'
 import { refreshSession, setAccessToken, setSessionExpiredHandler } from '../api/client'
 import { flushOutbox, setOfflineUser } from '../utils/offline'
+import { pageIsOff, permissionIsOff } from '../utils/features'
 
 const AuthContext = createContext(null)
 
@@ -10,7 +11,9 @@ const toUser = (data) => ({
   username: data.username,
   role: data.role,
   hospital_id: data.hospital_id,
+  hospital_name: data.hospital_name || null,
   permissions: data.permissions || [],
+  disabled_features: data.disabled_features || [],
   idle_timeout_minutes: data.idle_timeout_minutes || 30,
   mfa_enabled: !!data.mfa_enabled,
 })
@@ -68,6 +71,7 @@ export function AuthProvider({ children }) {
 
   const signup = useCallback(async (payload) => {
     const { data } = await apiSignup(payload)
+    if (data.status === 'pending') return data // waits for the Super Admin: no session yet
     return startSession(data)
   }, [startSession])
 
@@ -83,11 +87,13 @@ export function AuthProvider({ children }) {
     return roles.map(r => r.toUpperCase()).includes(user?.role?.toUpperCase())
   }, [user])
 
-  const can = useCallback((permission) => !!user?.permissions?.includes(permission), [user])
+  // A switched-off feature counts as "may not", so its buttons disappear everywhere.
+  const can = useCallback((permission) => !!user?.permissions?.includes(permission) && !permissionIsOff(user, permission), [user])
+  const pageOn = useCallback((path) => !pageIsOff(user, path), [user])
 
   return (
     <AuthContext.Provider value={{
-      user, login: loginFn, loginWithBadge, signup, logout, hasRole, can, restoring, isAuthenticated: !!user,
+      user, login: loginFn, loginWithBadge, signup, logout, hasRole, can, pageOn, restoring, isAuthenticated: !!user,
       verifyMfa, startSession, signedOutReason, idleMinutes,
     }}>
       {children}

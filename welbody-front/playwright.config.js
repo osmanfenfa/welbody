@@ -15,6 +15,8 @@ export default defineConfig({
     baseURL: `http://localhost:${WEB_PORT}`,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // The page fonts come from Google: fail at once instead of waiting on a slow connection.
+    launchOptions: { args: ['--host-resolver-rules=MAP fonts.googleapis.com ~NOTFOUND, MAP fonts.gstatic.com ~NOTFOUND'] },
   },
   // E2E_CHANNEL=msedge (or chrome) uses a browser already installed on the machine
   // instead of Playwright's own Chromium download.

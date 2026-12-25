@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Fragment, Suspense } from 'react'
 import Sidebar from './Sidebar'
 import Header from './Header'
 import BottomNav from './BottomNav'
@@ -7,10 +7,13 @@ import OfflineBanner from './OfflineBanner'
 import NotificationProvider from './NotificationProvider'
 import { PageLoader } from './LoadingSpinner'
 import { useLocation } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
 import { useT } from '../i18n/I18nProvider'
 
 // Longest prefix first, so "/patients/register" wins over "/patients".
 const titles = [
+  ['/platform/activity', 'nav.activity'],
+  ['/platform', 'nav.hospitals'],
   ['/patients/register', 'nav.register'],
   ['/patients', 'nav.patients'],
   ['/dashboard', 'nav.dashboard'],
@@ -51,11 +54,14 @@ const titles = [
 export default function Layout({ children }) {
   const { pathname } = useLocation()
   const { t } = useT()
+  const { user } = useAuth()
+  // The Super Admin belongs to no hospital and has no notifications.
+  const Alerts = user?.role === 'SUPER_ADMIN' ? Fragment : NotificationProvider
   const key = titles.find(([k]) => pathname.startsWith(k))?.[1]
   const title = key ? t(key) : 'Welbody'
 
   return (
-    <NotificationProvider>
+    <Alerts>
       <div className="flex h-[100dvh] overflow-hidden bg-slate-50">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-700 focus:shadow-lg">
           {t('nav.skip')}
@@ -72,6 +78,6 @@ export default function Layout({ children }) {
         <BottomNav />
         <IdleGuard />
       </div>
-    </NotificationProvider>
+    </Alerts>
   )
 }

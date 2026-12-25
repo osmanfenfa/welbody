@@ -7,9 +7,9 @@ from fastapi import HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.rate_limit import client_ip
-from app.core.security import normalize_role
+from app.core.security import SUPER_ADMIN, normalize_role
 from app.models.user import User
-from app.services import device_service, mfa_service, monitor_service
+from app.services import device_service, hospital_status, mfa_service, monitor_service
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
 
@@ -17,12 +17,14 @@ from app.services.auth_service import AuthService
 def check_password(db: Session, request: Request, username: str, password: str,
                    required_role: Optional[str] = None) -> User:
     try:
-        return AuthService.authenticate(db, username, password, required_role=required_role)
+        user = AuthService.authenticate(db, username, password, required_role=required_role)
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
             known = db.query(User.hospital_id).filter(User.username == username).first()
             monitor_service.failed_login(known[0] if known else None, client_ip(request), username)
         raise
+    hospital_status.ensure_open(db, user)
+    return user
 
 
 def finish(db: Session, request: Request, response: Response, user: User, event_type: str, endpoint: str,
@@ -36,7 +38,7 @@ def finish(db: Session, request: Request, response: Response, user: User, event_
 
 def start(db: Session, request: Request, response: Response, user: User, event_type: str, endpoint: str,
           details: Optional[str] = None) -> dict:
-    if normalize_role(user.role) != "ADMIN":  # admins cannot use ID cards
+    if normalize_role(user.role) not in ("ADMIN", SUPER_ADMIN):  # admins cannot use ID cards
         device_service.trust(db, request, response, user)
     body = AuthService.start_session(db, user, response)
     AuditService.log_event(

@@ -5,9 +5,10 @@
 ## 1. Create the hospital
 
 1. Open Welbody and choose **Sign up**. Enter the hospital's name, the administrator's name, a username and a strong password.
-2. Set up **two-step sign-in**: scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator), then enter the code.
-3. **Print the recovery codes** and keep them locked away. They are the only way back in if the phone is lost.
-4. Go to **Departments → Hospital details** and add the address and phone. They appear on reports, ID cards and licence PDFs.
+2. Wait for approval. The Welbody team (the Super Admin) checks every new hospital; until then sign-in says it is waiting. Then sign in with the username and password you chose.
+3. Set up **two-step sign-in**: scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator), then enter the code.
+4. **Print the recovery codes** and keep them locked away. They are the only way back in if the phone is lost.
+5. Go to **Departments → Hospital details** and add the address and phone. They appear on reports, ID cards and licence PDFs.
 
 ## 2. Departments and wards
 

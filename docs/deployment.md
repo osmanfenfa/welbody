@@ -108,6 +108,7 @@ Also check in Supabase: **Database → Backups** are on, and you have rotated th
    | `ALLOWED_ORIGINS` | your Netlify address, e.g. `https://welbody.netlify.app`. Put a placeholder now and fix it in step 4. |
    | `PUBLIC_APP_URL` | the same Netlify address (certificate QR codes link to it) |
    | `COOKIE_SAMESITE` | `none` while the frontend and API are on different sites (`netlify.app` and `onrender.com`). See section 5. |
+   | `HOSPITAL_APPROVAL_REQUIRED` | leave it out (it is on): a new hospital waits until the Super Admin approves it. `false` lets new hospitals start at once. |
    | `DOCTOR_ACCESS_SCOPE` | `care_team` (or `hospital`) |
    | `SUPPORT_WHATSAPP`, `SUPPORT_EMAIL` | shown on the Help page |
    | `CLOUDINARY_URL` | optional |
@@ -155,6 +156,21 @@ The repository has `welbody-front/netlify.toml` (build command, Node 22, and the
 
 1. On Render, set `ALLOWED_ORIGINS` and `PUBLIC_APP_URL` to the exact Netlify address (`https://…`, no slash at the end). Save; Render redeploys.
 2. Open the Netlify address and sign in.
+
+### Create the Super Admin (once)
+
+The Super Admin runs Welbody itself: sees every hospital, approves or rejects sign-ups, suspends, deactivates and reactivates, corrects details, and switches features on or off. They cannot open patient data; the database refuses it.
+
+There is no web page that creates one. On a computer whose `welbody-back/.env` points at the live database, in PowerShell:
+
+```powershell
+cd welbody-back
+.venv\Scripts\python.exe -m scripts.create_super_admin your-username
+```
+
+It asks for a password (nothing shows while you type). Then sign in on the normal sign-in page: two-step sign-in is set up there and is always required. Save the recovery codes.
+
+Do this straight after deploying: until a Super Admin exists, nobody can approve new hospitals. Hospitals that already existed are not affected. Create one account per person, so the history shows who did what.
 
 ### Check that it works
 - [ ] The sign-in page loads; signing in reaches the dashboard.

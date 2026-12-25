@@ -21,6 +21,7 @@ const env = {
   FIELD_ENCRYPTION_KEYS: randomBytes(32).toString('base64url') + '=',
   ALLOWED_ORIGINS: 'http://localhost:5183',
   ADMIN_MFA_REQUIRED: 'false',
+  HOSPITAL_APPROVAL_REQUIRED: 'false',
   LOGIN_ATTEMPTS_PER_IP: '100000',
   SIGNUPS_PER_IP_PER_HOUR: '100000',
   ALERT_WEBHOOK_URL: '',
@@ -40,6 +41,10 @@ const env = {
 
 const migrate = spawnSync(python, ['-m', 'alembic', 'upgrade', 'head'], { cwd: backend, env, stdio: 'inherit' })
 if (migrate.status !== 0) process.exit(migrate.status ?? 1)
+// The Super Admin of super-admin.spec.js: made with the script, as on a real server.
+const root = spawnSync(python, ['-m', 'scripts.create_super_admin', 'e2e_root'],
+  { cwd: backend, env: { ...env, SUPER_ADMIN_PASSWORD: 'river-lantern-meadow-42' }, stdio: 'inherit' })
+if (root.status !== 0) process.exit(root.status ?? 1)
 
 const server = spawn(python, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', port],
   { cwd: backend, env, stdio: 'inherit' })

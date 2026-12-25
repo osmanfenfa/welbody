@@ -2,10 +2,11 @@
 // "More"); computers show the grouped list in the sidebar. One list, so they never differ.
 import {
   Activity, BadgeCheck, BarChart3, BedDouble, Bell, Building2, Calendar, CalendarDays, CalendarOff,
-  CircleHelp, ClipboardList, Download, FileText, FlaskConical, Gauge, GraduationCap, HeartHandshake, IdCard, LayoutDashboard,
+  CircleHelp, ClipboardList, Download, FileText, FlaskConical, Gauge, GraduationCap, HeartHandshake, Hospital, IdCard, LayoutDashboard,
   ListTodo, Megaphone, MessageSquare, Microscope, Pill, Repeat, ShieldAlert, ShieldCheck, TestTubes,
   TrendingDown, UserRound, Users, Wrench,
 } from 'lucide-react'
+import { pageIsOff } from '../utils/features'
 
 export const ITEMS = {
   dashboard: { to: '/dashboard', icon: LayoutDashboard, label: 'nav.dashboard' },
@@ -43,11 +44,14 @@ export const ITEMS = {
   notifications: { to: '/notifications', icon: Bell, label: 'nav.notifications' },
   freeCare: { to: '/free-care', icon: HeartHandshake, label: 'nav.freeCare' },
   equipment: { to: '/equipment', icon: Wrench, label: 'nav.equipment' },
+  hospitals: { to: '/platform', icon: Hospital, label: 'nav.hospitals' },
+  activity: { to: '/platform/activity', icon: ShieldCheck, label: 'nav.activity' },
   help: { to: '/help', icon: CircleHelp, label: 'nav.help' },
 }
 
 // The bottom bar: [item, short label]. The fifth button is always "More".
 const TABS = {
+  SUPER_ADMIN: [['hospitals', 'nav.hospitals'], ['activity', 'nav.activity']],
   ADMIN: [['dashboard', 'nav.home'], ['staff', 'nav.staffShort'], ['rota', 'nav.rota'], ['wards', 'nav.wards']],
   DOCTOR: [['patients', 'nav.myPatients'], ['results', 'nav.results'], ['wards', 'nav.wards'], ['tasks', 'nav.tasks']],
   ATTENDING_DOCTOR: [['patients', 'nav.myPatients'], ['results', 'nav.results'], ['wards', 'nav.wards'], ['tasks', 'nav.tasks']],
@@ -62,6 +66,7 @@ const MY_WORK = ['tasks', 'notifications', 'rota', 'leave', 'announcements', 'tr
 
 // Grouped lists: [group label, items].
 const MENUS = {
+  SUPER_ADMIN: [['nav.groupSystem', ['hospitals', 'activity']]],
   ADMIN: [
     ['nav.groupOverview', ['dashboard', 'analytics', 'workload']],
     ['nav.groupPatients', ['adminPatients', 'wards', 'appointments', 'careAssignments', 'freeCare']],
@@ -99,16 +104,20 @@ const MENUS = {
   ],
 }
 
-export function tabsFor(role) {
-  return (TABS[role] || []).map(([id, label]) => ({ id, ...ITEMS[id], label }))
+// Pages of a feature the Super Admin switched off for this hospital are left out.
+export function tabsFor(user) {
+  return (TABS[user?.role] || []).map(([id, label]) => ({ id, ...ITEMS[id], label })).filter(i => !pageIsOff(user, i.to))
 }
 
-export function menuFor(role) {
-  return (MENUS[role] || []).map(([group, ids]) => ({ group, items: ids.map(id => ({ id, ...ITEMS[id] })) }))
+export function menuFor(user) {
+  return (MENUS[user?.role] || [])
+    .map(([group, ids]) => ({ group, items: ids.map(id => ({ id, ...ITEMS[id] })).filter(i => !pageIsOff(user, i.to)) }))
+    .filter(g => g.items.length)
 }
 
 // Is this link the current page? "/patients" must not light up on "/patients/register".
 export function isActive(to, pathname) {
+  if (to === '/platform') return pathname === to || pathname.startsWith('/platform/hospitals')
   if (to === '/patients') return pathname === '/patients' || (/^\/patients\/[^/]+$/.test(pathname) && pathname !== '/patients/register')
   return pathname === to || pathname.startsWith(`${to}/`)
 }

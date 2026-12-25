@@ -8,11 +8,12 @@ from app.core import rate_limit
 from app.core.config import settings
 from app.core.dependencies import get_current_user, get_db
 from app.core.logging import get_logger
-from app.core.security import normalize_role, permissions_for
+from app.core import features
+from app.core.security import SUPER_ADMIN, normalize_role, permissions_for
 from app.db.tenant import system_access
 from app.schemas.admin import AuthResponse
 from app.services.audit_service import AuditService
-from app.services import badge_service, device_service, login_flow, mfa_service, monitor_service
+from app.services import badge_service, device_service, hospital_status, login_flow, mfa_service, monitor_service
 from app.services.auth_service import AuthService, utcnow
 from app.models.user import User
 
@@ -128,10 +129,14 @@ def badge_login(payload: BadgeLoginRequest, request: Request, response: Response
     with system_access(db):
         badge = badge_service.find_active(db, badge_service.extract_secret(payload.token))
         user = db.query(User).filter(User.user_id == badge.user_id).first() if badge else None
-        if not badge or not user or not user.is_active or normalize_role(user.role) == "ADMIN":
+        if not badge or not user or not user.is_active or normalize_role(user.role) in ("ADMIN", SUPER_ADMIN):
             logger.warning("badge sign-in rejected", extra={"ip": _client_ip(request)})
             monitor_service.failed_login(user.hospital_id if user else None, _client_ip(request))
             raise invalid
+        hospital_status.ensure_open(db, user)
+        if "id_cards" in features.parse(hospital_status.of(db, user).disabled_features):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="ID card sign-in is switched off for your hospital. Sign in with your password.")
 
         # On a browser this person has not used with their password, the card alone is not enough.
         new_device = not device_service.is_trusted(db, request, user)

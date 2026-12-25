@@ -27,6 +27,11 @@ SYSTEM_ROLES: Set[str] = {
 
 STAFF_ROLES: Set[str] = SYSTEM_ROLES - {"ADMIN"}
 
+# Runs Welbody itself, above the hospitals (app/api/platform.py). Not in SYSTEM_ROLES: it belongs
+# to no hospital, no hospital can give it to anyone, and it cannot open patient data.
+# Made only with scripts/create_super_admin.py.
+SUPER_ADMIN = "SUPER_ADMIN"
+
 # Every account, admin included.
 _EVERYONE = [
     "department.read", "appointment.read", "staff.directory.read",
@@ -42,6 +47,7 @@ _EVERY_STAFF_MEMBER = [*_EVERYONE, "feedback.create", "rota.clock", "rota.swap.r
                        "credential.read.own", "training.take"]
 
 ROLE_PERMISSIONS: Dict[str, list[str]] = {
+    SUPER_ADMIN: ["platform.hospital.read", "platform.hospital.manage"],
     "ADMIN": [
         "admin.user.create",
         "admin.user.read",

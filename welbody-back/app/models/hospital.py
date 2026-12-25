@@ -13,7 +13,14 @@ class Hospital(Base):
     phone = Column(String(50), nullable=True)
     email = Column(String(200), nullable=True)
     subscription_plan = Column(String(50), default="basic", nullable=False)
-    is_active = Column(Boolean, default=True, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)  # kept equal to status == "active"
+    # pending, active, rejected, suspended, deactivated (app/services/hospital_status.py)
+    status = Column(String(20), default="active", server_default="active", nullable=False, index=True)
+    status_reason = Column(String(500), nullable=True)
+    status_changed_at = Column(DateTime, nullable=True)
+    status_changed_by = Column(String(200), nullable=True)
+    # Comma-separated feature keys the Super Admin switched off (app/core/features.py).
+    disabled_features = Column(String(500), default="", server_default="", nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 

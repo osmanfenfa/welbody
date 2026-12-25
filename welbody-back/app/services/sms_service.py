@@ -24,10 +24,12 @@ from typing import Iterable, Optional
 
 from sqlalchemy.orm import Session
 
+from app.core import features
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.db.session import SessionLocal
 from app.db.tenant import set_tenant
+from app.models.hospital import Hospital
 from app.models.sms import SmsMessage
 from app.models.user import User
 from app.services.ops_common import new_id, utcnow
@@ -64,12 +66,17 @@ def mask(phone: str) -> str:
     return phone[:-4].replace(phone[4:-4], "•" * len(phone[4:-4])) + phone[-4:] if len(phone) > 8 else phone
 
 
+def _switched_off(db: Session, hospital_id: str) -> bool:
+    row = db.query(Hospital.disabled_features).filter(Hospital.hospital_id == hospital_id).first()
+    return bool(row) and "sms" in features.parse(row[0])
+
+
 def queue(db: Session, hospital_id: str, phone: Optional[str], text: str, purpose: str,
           dedupe: Optional[str] = None) -> Optional[SmsMessage]:
-    """Record a message to send (not committed). None when SMS is off, the number is unusable,
-    or this dedupe_key was already sent."""
+    """Record a message to send (not committed). None when SMS is off (for everyone, or for this
+    hospital by the Super Admin), the number is unusable, or this dedupe_key was already sent."""
     number = normalise(phone)
-    if not enabled() or not number:
+    if not enabled() or not number or _switched_off(db, hospital_id):
         return None
     if dedupe and db.query(SmsMessage.id).filter(SmsMessage.dedupe_key == dedupe).first():
         return None

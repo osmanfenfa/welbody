@@ -24,6 +24,7 @@ export default function Signup() {
   const { t } = useT()
   const navigate = useNavigate()
   const [mfa, setMfa] = useState(null)
+  const [pending, setPending] = useState(false)
   const [form, setForm] = useState({
     hospital_name: '', full_name: '', username: '', email: '', password: '', confirm_password: '',
   })
@@ -51,14 +52,15 @@ export default function Signup() {
     setLoading(true)
     try {
       // The signup response starts the session directly (refresh cookie + in-memory access token).
-      await signup({
+      const result = await signup({
         hospital_name: form.hospital_name.trim(),
         username:      form.username.trim(),
         password:      form.password,
         full_name:     form.full_name.trim(),
         email:         form.email.trim() || undefined,
       })
-      navigate('/dashboard', { replace: true })
+      if (result.status === 'pending') setPending(true)
+      else navigate('/dashboard', { replace: true })
     } catch (err) {
       // The hospital is created; admins then turn on two-step sign-in before the first session.
       const challenge = mfaChallenge(err)
@@ -76,6 +78,17 @@ export default function Signup() {
     return (
       <AuthShell heading={t('mfa.setupHeading')}>
         <MfaStep challenge={mfa} onDone={() => navigate('/dashboard', { replace: true })} onCancel={() => navigate('/login')} />
+      </AuthShell>
+    )
+  }
+
+  if (pending) {
+    return (
+      <AuthShell heading={t('auth.pendingHeading')}>
+        <p role="status" className="mb-[calc(var(--auth-gap)*2)] text-center text-base leading-6 text-[#c9d6ec]">
+          {t('auth.pendingText', { hospital: form.hospital_name.trim() })}
+        </p>
+        <Link to="/login" className={authPrimaryBtn}>{t('auth.pendingBack')}</Link>
       </AuthShell>
     )
   }
