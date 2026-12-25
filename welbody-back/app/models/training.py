@@ -14,6 +14,7 @@ Every table is per hospital (row-level security on PostgreSQL, migrations 0009 a
 """
 from sqlalchemy import (Boolean, Column, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint,
                         false, true)
+from sqlalchemy.orm import deferred
 from sqlalchemy.sql import func
 
 from app.db.base import Base
@@ -128,7 +129,8 @@ class TrainingMaterial(Base):
     filename = Column(String(200), nullable=True)
     content_type = Column(String(120), nullable=True)
     size = Column(Integer, nullable=True)
-    content = Column(LargeBinary, nullable=True)
+    # Deferred: read only when the file itself is sent, not every time the course is listed.
+    content = deferred(Column(LargeBinary, nullable=True))
     # Cloudinary (video, audio, image)
     public_id = Column(String(300), nullable=True)
     version = Column(String(30), nullable=True)

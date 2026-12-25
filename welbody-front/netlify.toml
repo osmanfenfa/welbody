@@ -1,0 +1,14 @@
+# Netlify: set the site's Base directory to welbody-front (this file is read from there).
+[build]
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# A single-page app: any address that is not a real file (for example /training/CRS-1
+# or /verify/abc after a refresh) is served the app, which then shows the right page.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
