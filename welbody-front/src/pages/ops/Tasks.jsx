@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Check, Clock, ListTodo, Plus, X } from 'lucide-react'
 import { addTask, getTasks, taskCancel, taskDone, taskAssignees } from '../../api/ops'
 import { FormError } from '../../components/form'
-import { LoadError, MyPatientSelect, Pill, SectionTitle, Tabs } from '../../components/ui'
+import { LoadError, MyPatientSelect, Pill, SectionTitle, Tabs, Paged } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
 import { attempt, useApi } from '../../utils/useApi'
 import { fmtDateTime, fmtTime } from '../../utils/dates'
@@ -136,14 +136,14 @@ export default function Tasks() {
           { value: 'created', label: 'I asked for' },
         ]} />
         <LoadError error={error} onRetry={reload} />
-        <ul className="card divide-y divide-slate-100" aria-label="Open tasks">
+        <Paged as="ul" key={scope} className="card divide-y divide-slate-100" aria-label="Open tasks">
           {open.length === 0 && <li className="px-4 py-10 text-center text-sm text-slate-500">Nothing to do. New tasks appear here.</li>}
           {open.map(t => <TaskRow key={t.task_id} t={t} onChange={reload} mine={scope === 'mine'} />)}
-        </ul>
+        </Paged>
         {data?.recent?.length > 0 && (
           <>
             <SectionTitle>Finished today</SectionTitle>
-            <ul className="card divide-y divide-slate-100">{data.recent.map(t => <TaskRow key={t.task_id} t={t} onChange={reload} mine={scope === 'mine'} />)}</ul>
+            <Paged as="ul" step={5} className="card divide-y divide-slate-100">{data.recent.map(t => <TaskRow key={t.task_id} t={t} onChange={reload} mine={scope === 'mine'} />)}</Paged>
           </>
         )}
       </div>

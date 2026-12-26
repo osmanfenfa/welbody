@@ -54,7 +54,7 @@ export default function Hospitals() {
       </div>
 
       {list.loading ? <PageLoader /> : (
-        <Table caption="Hospitals" empty={!rows.length && !list.error && 'No hospitals here.'}
+        <Table step={Infinity} caption="Hospitals" empty={!rows.length && !list.error && 'No hospitals here.'}
           head={['Hospital', 'Status', ['Staff', 'hidden sm:table-cell'], ['Last sign-in', 'hidden md:table-cell'], ['Signed up', 'hidden md:table-cell']]}>
           {rows.map(h => (
             <tr key={h.hospital_id} className="hover:bg-slate-50">

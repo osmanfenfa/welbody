@@ -1,24 +1,20 @@
 // Everything Super Admins did, newest first. The log cannot be edited.
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { platformActivity } from '../../api/platform'
-import { LoadError, Table } from '../../components/ui'
+import { LoadError, SeeMore, Table } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
-import { useApi } from '../../utils/useApi'
+import { usePages } from '../../utils/usePages'
 import { fmtDateTime } from '../../utils/dates'
 import { eventLabel } from './shared'
 
-const STEP = 50
-
 export default function Activity() {
-  const [limit, setLimit] = useState(STEP)
-  const { data, error, loading, refreshing, reload } = useApi(() => platformActivity({ limit }), limit)
+  const { rows, error, loading, more, reload } = usePages(
+    page => platformActivity(page).then(r => ({ rows: r.data.activity || [], total: r.data.total || 0 })), 'activity', { max: 200 })
   if (loading) return <PageLoader />
-  const rows = data?.activity || []
   return (
     <div className="space-y-4">
       <LoadError error={error} onRetry={reload} />
-      <Table caption="Activity" empty={!rows.length && !error && 'Nothing yet.'} head={['When', 'Hospital', 'What', ['By', 'hidden sm:table-cell']]}>
+      <Table step={Infinity} caption="Activity" empty={!rows.length && !error && 'Nothing yet.'} head={['When', 'Hospital', 'What', ['By', 'hidden sm:table-cell']]}>
         {rows.map(e => (
           <tr key={e.id}>
             <td className="table-td whitespace-nowrap">{fmtDateTime(e.created_at)}</td>
@@ -29,9 +25,7 @@ export default function Activity() {
           </tr>
         ))}
       </Table>
-      {data?.total > rows.length && limit < 200 && (
-        <button type="button" className="btn-secondary" disabled={refreshing} onClick={() => setLimit(l => Math.min(200, l + STEP))}>Show more</button>
-      )}
+      <SeeMore {...more} />
     </div>
   )
 }

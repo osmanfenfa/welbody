@@ -1,7 +1,8 @@
 from uuid import uuid4
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 from app.core.dependencies import get_db, get_hospital_id, require_permission
 from app.models.appointment import Appointment, AppointmentStatus, AppointmentType
@@ -110,11 +111,13 @@ def list_appointments(
     status_filter: Optional[AppointmentStatus] = Query(None, alias="status"),
     date_from: Optional[datetime] = Query(None),
     date_to: Optional[datetime] = Query(None),
+    order: Literal["date", "upcoming"] = Query("date"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("appointment.read")),
     hospital_id: str = Depends(get_hospital_id),
 ):
-    """List appointments with flexible filtering."""
+    """List appointments with flexible filtering. order=upcoming: today and later first
+    (soonest first), then past ones (most recent first)."""
     query = db.query(Appointment).filter(Appointment.hospital_id == hospital_id)
 
     if patient_id:
@@ -138,7 +141,14 @@ def list_appointments(
         query = query.filter(Appointment.doctor_id == current_user.get("user_id"))
 
     total = query.count()
-    appointments = query.order_by(Appointment.scheduled_date).offset(skip).limit(limit).all()
+    if order == "upcoming":
+        today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        ahead = Appointment.scheduled_date >= today
+        by = (case((ahead, 0), else_=1), case((ahead, Appointment.scheduled_date)).asc(),
+              Appointment.scheduled_date.desc(), Appointment.id)
+    else:
+        by = (Appointment.scheduled_date, Appointment.id)
+    appointments = query.order_by(*by).offset(skip).limit(limit).all()
     return {"appointments": appointments, "total": total}
 
 

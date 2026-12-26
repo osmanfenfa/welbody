@@ -6,6 +6,7 @@ import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { fmtDate, fmtDateTime } from '../../utils/dates'
 import { blobErrorMessage, errorMessage, openBlob } from '../../utils/files'
+import { Paged } from '../../components/ui'
 
 // What the card would print as blank: photo, phone, address.
 function missingDetails(s) {
@@ -66,7 +67,7 @@ export default function IdCards() {
           <input className="input pl-9" placeholder="Search staff…" value={search} onChange={e => setSearch(e.target.value)} />
         </div>
         <button onClick={() => setSelected(selected.length === shown.length ? [] : shown.map(s => s.user_id))} className="btn-secondary">
-          {selected.length === shown.length && shown.length ? 'Clear selection' : 'Select all'}
+          {selected.length === shown.length && shown.length ? 'Clear selection' : `Select all (${shown.length})`}
         </button>
         <button onClick={() => print(selected)} disabled={busy || !selected.length} className="btn-primary">
           <Printer className="h-4 w-4" />{busy ? 'Preparing…' : `Print ${selected.length || ''} card${selected.length === 1 ? '' : 's'}`}
@@ -79,7 +80,7 @@ export default function IdCards() {
 
       <div className="card overflow-hidden">
         {shown.length === 0 ? <EmptyState title="No staff" description="Add staff in Staff Users first." /> : (
-          <div className="divide-y divide-slate-100">
+          <Paged step={15} key={search} className="divide-y divide-slate-100">
             {shown.map(s => (
               <div key={s.user_id} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
                 <label className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
@@ -110,7 +111,7 @@ export default function IdCards() {
                 </div>
               </div>
             ))}
-          </div>
+          </Paged>
         )}
       </div>
     </div>

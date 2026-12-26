@@ -127,7 +127,7 @@ export default function CourseAdmin() {
               </div>
             </div>
 
-            <Table head={['#', 'Part', 'Type', '']} empty={m.materials.length ? null : 'Nothing in this module yet.'}>
+            <Table step={Infinity} head={['#', 'Part', 'Type', '']} empty={m.materials.length ? null : 'Nothing in this module yet.'}>
               {m.materials.map((x, j) => {
                 const Icon = KIND_ICON[x.kind] || KIND_ICON.link
                 return (

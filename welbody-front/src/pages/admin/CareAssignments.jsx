@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, ClipboardList } from 'lucide-react'
 import { createCareAssignment, listCareAssignments, setAssignmentStatus } from '../../api/assignments'
@@ -10,6 +10,8 @@ import EmptyState from '../../components/EmptyState'
 import { useAuth } from '../../contexts/AuthContext'
 import { fmtDate } from '../../utils/dates'
 import { errorMessage } from '../../utils/files'
+import { LoadError, SeeMore } from '../../components/ui'
+import { usePages } from '../../utils/usePages'
 
 const STATUSES = ['active', 'completed', 'cancelled', 'all']
 
@@ -18,20 +20,13 @@ export default function CareAssignments() {
   const navigate = useNavigate()
   const [status, setStatus] = useState('active')
   const [role, setRole] = useState('')
-  const [items, setItems] = useState([])
-  const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
 
-  const load = useCallback(() => {
-    setLoading(true)
-    listCareAssignments({ status: status === 'all' ? undefined : status, staff_role: role || undefined, limit: 200 })
-      .then(r => { setItems(r.data.assignments || []); setTotal(r.data.total || 0) })
-      .finally(() => setLoading(false))
-  }, [status, role])
-  useEffect(() => { load() }, [load])
+  const { rows: items, total, loading, error, more, reload: load } = usePages(
+    page => listCareAssignments({ ...page, status: status === 'all' ? undefined : status, staff_role: role || undefined })
+      .then(r => ({ rows: r.data.assignments || [], total: r.data.total || 0 })), `${status}|${role}`)
 
   const save = async (data) => {
     setSaving(true); setFormError('')
@@ -64,6 +59,7 @@ export default function CareAssignments() {
         )}
       </div>
 
+      <LoadError error={error} onRetry={load} />
       {loading ? <PageLoader /> : (
         <div className="card overflow-hidden">
           <div className="px-5 py-3 border-b border-slate-100 text-xs text-slate-500">{total} assignment{total !== 1 ? 's' : ''}</div>
@@ -99,6 +95,7 @@ export default function CareAssignments() {
               ))}
             </div>
           )}
+          <SeeMore {...more} />
         </div>
       )}
 

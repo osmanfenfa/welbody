@@ -8,6 +8,7 @@ import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { errorMessage } from '../../utils/files'
 import { Field, FormActions, FormError, FormGrid } from '../../components/form'
+import { Paged } from '../../components/ui'
 
 const ROLES = ['DOCTOR', 'ATTENDING_DOCTOR', 'NURSE', 'SURGEON', 'TRIAGE', 'LAB_TECHNICIAN', 'PHARMACIST']
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -131,9 +132,16 @@ export default function AdminUsers() {
 
   const load = useCallback(() => {
     setLoading(true)
-    listUsers({ limit: 500 })
-      .then(r => { setUsers(r.data.users); setTotal(r.data.total) })
-      .finally(() => setLoading(false))
+    // Every account, 500 at a time, so the search covers all of them.
+    const run = async () => {
+      let all = []
+      for (;;) {
+        const { data } = await listUsers({ skip: all.length, limit: 500 })
+        all = all.concat(data.users)
+        if (!data.users.length || all.length >= data.total) return { all, count: data.total }
+      }
+    }
+    run().then(({ all, count }) => { setUsers(all); setTotal(count) }).finally(() => setLoading(false))
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -215,7 +223,7 @@ export default function AdminUsers() {
                     <th className="table-th w-24">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <Paged as="tbody" step={15} cols={5} key={search} className="divide-y divide-slate-100">
                   {filtered.map(u => (
                     <tr key={u.user_id} className="hover:bg-slate-50 transition-colors">
                       <td className="table-td">
@@ -242,7 +250,7 @@ export default function AdminUsers() {
                       </td>
                     </tr>
                   ))}
-                </tbody>
+                </Paged>
               </table>
             </div>
           )}

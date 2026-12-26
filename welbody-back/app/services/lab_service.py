@@ -173,7 +173,7 @@ class LabService:
         """Get all pending lab requests for a hospital"""
         q = db.query(LabRequest).filter(LabRequest.hospital_id == hospital_id, LabRequest.status.in_(["requested", "pending"]))
         total = q.count()
-        requests = q.order_by(LabRequest.priority.asc(), LabRequest.requested_date.asc()).offset(skip).limit(limit).all()
+        requests = q.order_by(LabRequest.priority.asc(), LabRequest.requested_date.asc(), LabRequest.id.asc()).offset(skip).limit(limit).all()
         return total, requests
 
     @staticmethod
@@ -181,7 +181,7 @@ class LabService:
         """Get all in-progress lab requests for a hospital"""
         q = db.query(LabRequest).filter(LabRequest.hospital_id == hospital_id, LabRequest.status == "in_progress")
         total = q.count()
-        requests = q.order_by(LabRequest.requested_date.asc()).offset(skip).limit(limit).all()
+        requests = q.order_by(LabRequest.requested_date.asc(), LabRequest.id.asc()).offset(skip).limit(limit).all()
         return total, requests
     
     @staticmethod

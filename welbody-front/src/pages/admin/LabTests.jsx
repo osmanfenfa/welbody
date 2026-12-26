@@ -6,6 +6,7 @@ import Modal from '../../components/Modal'
 import { PageLoader } from '../../components/LoadingSpinner'
 import { errorMessage } from '../../utils/files'
 import { Field, FormActions, FormError, FormGrid } from '../../components/form'
+import { Paged } from '../../components/ui'
 
 const EMPTY = { code: '', name: '', category: '', specimen: '', unit: '', reference_range: '', turnaround_hours: '' }
 
@@ -62,7 +63,7 @@ export default function LabTests() {
           <thead className="bg-slate-50 border-b border-slate-100"><tr>
             {['Code', 'Test', 'Category', 'Specimen', 'Reference range', 'Turnaround', ''].map(h => <th key={h} className="table-th">{h}</th>)}
           </tr></thead>
-          <tbody className="divide-y divide-slate-100">
+          <Paged as="tbody" step={20} cols={7} key={`${category}|${search}`} className="divide-y divide-slate-100">
             {shown.map(t => (
               <tr key={t.id} className={t.is_active ? '' : 'opacity-50'}>
                 <td className="table-td font-mono text-xs">{t.code}</td>
@@ -74,7 +75,7 @@ export default function LabTests() {
                 <td className="table-td text-right">{t.is_custom && <button onClick={() => toggle(t)} className="text-xs text-primary-600 hover:underline">{t.is_active ? 'Switch off' : 'Switch on'}</button>}</td>
               </tr>
             ))}
-          </tbody>
+          </Paged>
         </table>
       </div>
 

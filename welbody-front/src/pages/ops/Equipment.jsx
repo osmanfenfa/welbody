@@ -5,7 +5,7 @@ import { addEquipment, deleteEquipment, equipmentDetail, listEquipment, recordSe
 import { useAuth } from '../../contexts/AuthContext'
 import { FormError } from '../../components/form'
 import Modal from '../../components/Modal'
-import { LoadError, Pill, SectionTitle, Stat, Table } from '../../components/ui'
+import { LoadError, Pill, SectionTitle, Stat, Table, Paged } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
 import { attempt, useApi } from '../../utils/useApi'
 import { fmtDate, fmtDateTime } from '../../utils/dates'
@@ -101,7 +101,7 @@ function Detail({ id, onClose, onChanged, onEdit }) {
 
           <div>
             <SectionTitle>History</SectionTitle>
-            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100">
+            <Paged as="ul" step={5} className="divide-y divide-slate-100 rounded-lg border border-slate-100">
               {data.events.map(v => (
                 <li key={v.event_id} className="px-3 py-2 text-sm">
                   <div className="flex items-center justify-between gap-2">
@@ -113,7 +113,7 @@ function Detail({ id, onClose, onChanged, onEdit }) {
                 </li>
               ))}
               {data.events.length === 0 && <li className="px-3 py-3 text-sm text-slate-400">Nothing recorded yet.</li>}
-            </ul>
+            </Paged>
           </div>
           {manage && (
             <button type="button" className="btn-ghost w-full justify-center text-red-600" onClick={async () => {

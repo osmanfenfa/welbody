@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { listFeedback, respondFeedback } from '../../api/feedback'
 import Badge from '../../components/Badge'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { fmtDateTime } from '../../utils/dates'
 import { errorMessage } from '../../utils/files'
+import { LoadError, SeeMore } from '../../components/ui'
+import { usePages } from '../../utils/usePages'
 
 const STATUSES = ['open', 'in_review', 'resolved', 'dismissed']
 
@@ -57,16 +59,12 @@ function Item({ item, onSaved }) {
 export default function FeedbackInbox() {
   const [status, setStatus] = useState('open')
   const [category, setCategory] = useState('')
-  const [result, setResult] = useState({ key: null, data: null })
-  const key = `${status}|${category}`
-
-  const load = useCallback(() => {
-    listFeedback({ status: status || undefined, category: category || undefined })
-      .then(r => setResult({ key: `${status}|${category}`, data: r.data }))
-  }, [status, category])
-  useEffect(() => { load() }, [load])
-  const loading = result.key !== key
-  const data = result.data
+  const [counts, setCounts] = useState(null)
+  const { rows, loading, error, more, reload: load } = usePages(
+    page => listFeedback({ ...page, status: status || undefined, category: category || undefined }).then(r => {
+      setCounts(r.data.counts)
+      return { rows: r.data.feedback || [], total: r.data.total || 0 }
+    }), `${status}|${category}`)
 
   return (
     <div>
@@ -75,7 +73,7 @@ export default function FeedbackInbox() {
           {[...STATUSES, ''].map(s => (
             <button key={s || 'all'} onClick={() => setStatus(s)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize ${status === s ? 'bg-primary-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-              {s ? s.replace('_', ' ') : 'all'}{s && data?.counts ? ` (${data.counts[s]})` : ''}
+              {s ? s.replace('_', ' ') : 'all'}{s && counts ? ` (${counts[s]})` : ''}
             </button>
           ))}
         </div>
@@ -83,9 +81,11 @@ export default function FeedbackInbox() {
           <option value="">Complaints and suggestions</option><option value="complaint">Complaints</option><option value="suggestion">Suggestions</option>
         </select>
       </div>
-      {loading ? <PageLoader /> : !data?.feedback?.length ? <div className="card"><EmptyState title="Nothing here" /></div> : (
-        <div className="space-y-4">{data.feedback.map(f => <Item key={f.feedback_id} item={f} onSaved={load} />)}</div>
+      <LoadError error={error} onRetry={load} />
+      {loading ? <PageLoader /> : !rows.length ? !error && <div className="card"><EmptyState title="Nothing here" /></div> : (
+        <div className="space-y-4">{rows.map(f => <Item key={f.feedback_id} item={f} onSaved={load} />)}</div>
       )}
+      <SeeMore {...more} />
     </div>
   )
 }

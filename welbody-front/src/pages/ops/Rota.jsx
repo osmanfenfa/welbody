@@ -9,7 +9,7 @@ import {
 import { listStaff } from '../../api/directory'
 import { useAuth } from '../../contexts/AuthContext'
 import { FormError } from '../../components/form'
-import { LoadError, Pill, SectionTitle, Stat, Table, Tabs } from '../../components/ui'
+import { LoadError, Pill, SectionTitle, Stat, Table, Tabs, Paged } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
 import { addDaysISO, attempt, dayMonth, todayISO, useApi, weekdayShort } from '../../utils/useApi'
 import { fmtTime } from '../../utils/dates'
@@ -85,7 +85,7 @@ function MyShifts() {
 
       <div>
         <SectionTitle hint="Clock in up to an hour before your shift starts.">My shifts</SectionTitle>
-        <ul className="card divide-y divide-slate-100">
+        <Paged as="ul" step={7} className="card divide-y divide-slate-100">
           {(data?.shifts || []).length === 0 && <li className="px-4 py-10 text-center text-sm text-slate-500">No shifts on the rota for you yet.</li>}
           {(data?.shifts || []).map(s => (
             <li key={s.shift_id} className="space-y-2 px-4 py-3">
@@ -120,7 +120,7 @@ function MyShifts() {
               )}
             </li>
           ))}
-        </ul>
+        </Paged>
       </div>
 
       {outgoing.length > 0 && (
@@ -164,7 +164,7 @@ function WeekRota() {
       </div>
       <LoadError error={error} onRetry={reload} />
       {loading ? <PageLoader /> : (
-        <Table caption="Week rota" head={[['Staff', 'min-w-[96px]'], ...days.map(d => [<span key={d} className={d === todayISO() ? 'text-primary-700' : ''}>{weekdayShort(d)}<span className="block font-normal normal-case">{d.slice(8)}</span></span>, 'text-center px-1 sm:px-2'])]}
+        <Table step={20} caption="Week rota" head={[['Staff', 'min-w-[96px]'], ...days.map(d => [<span key={d} className={d === todayISO() ? 'text-primary-700' : ''}>{weekdayShort(d)}<span className="block font-normal normal-case">{d.slice(8)}</span></span>, 'text-center px-1 sm:px-2'])]}
           empty={people.length ? null : 'Nobody is on the rota this week.'}>
           {people.map(p => (
             <tr key={p.name + p.role}>

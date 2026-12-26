@@ -8,7 +8,7 @@ import {
 } from '../../api/training'
 import Modal from '../../components/Modal'
 import { Field, FormError } from '../../components/form'
-import { LoadError, Pill } from '../../components/ui'
+import { LoadError, Pill, Paged } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
 import { attempt, useApi } from '../../utils/useApi'
 import { fmtDate } from '../../utils/dates'
@@ -76,11 +76,11 @@ export default function PersonModal({ enrolmentId, onClose, onChanged }) {
           {p.attempts.length > 0 && (
             <section>
               <h3 className="mb-1 text-sm font-semibold text-slate-900">Quiz attempts</h3>
-              <ul className="space-y-0.5 text-sm text-slate-700">
+              <Paged as="ul" className="space-y-0.5 text-sm text-slate-700">
                 {p.attempts.map(t => (
                   <li key={t.attempt_id}>{t.assessment} #{t.number}: {t.percent}% {t.passed ? '(passed)' : t.late ? '(late)' : '(not passed)'} · {fmtDate(t.submitted_at)}</li>
                 ))}
-              </ul>
+              </Paged>
             </section>
           )}
 

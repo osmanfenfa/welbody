@@ -25,6 +25,7 @@ import { useT } from '../../i18n/I18nProvider'
 import { useAuth } from '../../contexts/AuthContext'
 import { fmtDate, fmtDateTime } from '../../utils/dates'
 import { blobErrorMessage, downloadBlob, errorMessage, openBlob } from '../../utils/files'
+import { Paged } from '../../components/ui'
 
 const ALL_TABS = {
   overview:      { label: 'Overview',      icon: Activity },
@@ -532,7 +533,7 @@ function TabOverview({ patient, triage }) {
 function TabConsultations({ items }) {
   if (!items.length) return <EmptyState title="No consultations yet" />
   return (
-    <div className="divide-y divide-slate-100">
+    <Paged className="divide-y divide-slate-100">
       {items.map((c, i) => (
         <div key={i} className="p-5">
           <div className="flex items-start justify-between gap-2 mb-2">
@@ -550,7 +551,7 @@ function TabConsultations({ items }) {
           {c.care_notes && <p className="text-xs text-slate-400 mt-1">{c.care_notes}</p>}
         </div>
       ))}
-    </div>
+    </Paged>
   )
 }
 
@@ -561,33 +562,37 @@ function TabLab({ requests, results }) {
       {requests.length > 0 && (
         <div>
           <p className="px-5 py-2 text-xs font-semibold text-slate-400 uppercase bg-slate-50 border-b border-slate-100">Requests</p>
-          {requests.map((r, i) => (
-            <div key={i} className="px-5 py-3 flex items-center justify-between border-b border-slate-100 last:border-0">
-              <div>
-                <p className="font-medium text-slate-800 text-sm">{r.test_type}{r.test_code && <span className="text-xs text-slate-400 font-mono ml-2">{r.test_code}</span>}</p>
-                <p className="text-xs text-slate-400">{r.doctor_name} · {fmtDate(r.requested_date || r.created_at)}</p>
+          <Paged>
+            {requests.map((r, i) => (
+              <div key={i} className="px-5 py-3 flex items-center justify-between border-b border-slate-100 last:border-0">
+                <div>
+                  <p className="font-medium text-slate-800 text-sm">{r.test_type}{r.test_code && <span className="text-xs text-slate-400 font-mono ml-2">{r.test_code}</span>}</p>
+                  <p className="text-xs text-slate-400">{r.doctor_name} · {fmtDate(r.requested_date || r.created_at)}</p>
+                </div>
+                <div className="flex gap-2"><Badge status={r.priority} /><Badge status={r.status} /></div>
               </div>
-              <div className="flex gap-2"><Badge status={r.priority} /><Badge status={r.status} /></div>
-            </div>
-          ))}
+            ))}
+          </Paged>
         </div>
       )}
       {results.length > 0 && (
         <div>
           <p className="px-5 py-2 text-xs font-semibold text-slate-400 uppercase bg-slate-50 border-b border-slate-100">Results</p>
-          {results.map((r, i) => (
-            <div key={i} className="px-5 py-3 border-b border-slate-100 last:border-0">
-              <div className="flex items-center justify-between mb-1">
-                <p className="font-medium text-slate-800 text-sm">{r.test_type}</p>
-                {r.abnormal_flag && <Badge label={r.abnormal_flag} color={r.abnormal_flag === 'Normal' ? 'green' : 'red'} />}
+          <Paged>
+            {results.map((r, i) => (
+              <div key={i} className="px-5 py-3 border-b border-slate-100 last:border-0">
+                <div className="flex items-center justify-between mb-1">
+                  <p className="font-medium text-slate-800 text-sm">{r.test_type}</p>
+                  {r.abnormal_flag && <Badge label={r.abnormal_flag} color={r.abnormal_flag === 'Normal' ? 'green' : 'red'} />}
+                </div>
+                {(r.result_numeric != null || r.result_data) && (
+                  <p className="text-sm text-slate-600">{r.result_numeric != null ? `${r.result_numeric} ${r.result_unit || ''}` : r.result_data}
+                    {r.reference_range && <span className="text-xs text-slate-400 ml-2">(ref {r.reference_range})</span>}</p>
+                )}
+                {r.interpretation && <p className="text-xs text-slate-500 mt-1">{r.interpretation}</p>}
               </div>
-              {(r.result_numeric != null || r.result_data) && (
-                <p className="text-sm text-slate-600">{r.result_numeric != null ? `${r.result_numeric} ${r.result_unit || ''}` : r.result_data}
-                  {r.reference_range && <span className="text-xs text-slate-400 ml-2">(ref {r.reference_range})</span>}</p>
-              )}
-              {r.interpretation && <p className="text-xs text-slate-500 mt-1">{r.interpretation}</p>}
-            </div>
-          ))}
+            ))}
+          </Paged>
         </div>
       )}
     </div>
@@ -597,7 +602,7 @@ function TabLab({ requests, results }) {
 function TabPrescriptions({ items }) {
   if (!items.length) return <EmptyState title="No prescriptions yet" />
   return (
-    <div className="divide-y divide-slate-100">
+    <Paged className="divide-y divide-slate-100">
       {items.map((p, i) => (
         <div key={i} className="px-5 py-3 flex items-start justify-between gap-2">
           <div>
@@ -609,14 +614,14 @@ function TabPrescriptions({ items }) {
           <Badge status={p.status} />
         </div>
       ))}
-    </div>
+    </Paged>
   )
 }
 
 function TabAssignments({ items, canManage, onChange }) {
   if (!items.length) return <EmptyState title="No nurse or surgeon assigned yet" />
   return (
-    <div className="divide-y divide-slate-100">
+    <Paged className="divide-y divide-slate-100">
       {items.map((a) => (
         <div key={a.assignment_id} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="min-w-0">
@@ -636,6 +641,6 @@ function TabAssignments({ items, canManage, onChange }) {
           </div>
         </div>
       ))}
-    </div>
+    </Paged>
   )
 }

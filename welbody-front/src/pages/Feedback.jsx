@@ -7,6 +7,7 @@ import EmptyState from '../components/EmptyState'
 import { fmtDateTime } from '../utils/dates'
 import { errorMessage } from '../utils/files'
 import { Field, Segmented } from '../components/form'
+import { Paged } from '../components/ui'
 
 const EMPTY = { category: 'complaint', subject: '', message: '', is_anonymous: false }
 
@@ -56,7 +57,7 @@ export default function Feedback() {
       <div className="lg:col-span-3">
         <h2 className="font-semibold text-slate-900 mb-3">Sent</h2>
         {loading ? <PageLoader /> : items.length === 0 ? <div className="card"><EmptyState title="Nothing sent yet" /></div> : (
-          <div className="space-y-3">
+          <Paged step={5} className="space-y-3">
             {items.map(i => (
               <div key={i.feedback_id} className="card p-4">
                 <div className="flex items-start justify-between gap-2">
@@ -75,7 +76,7 @@ export default function Feedback() {
                 )}
               </div>
             ))}
-          </div>
+          </Paged>
         )}
       </div>
     </div>

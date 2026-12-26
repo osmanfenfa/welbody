@@ -23,12 +23,12 @@ export default function NotificationProvider({ children }) {
     busy.current = true
     try {
       const first = since.current === null
-      const { data } = await getNotifications(first ? { limit: 20 } : { since: since.current, limit: 20 })
+      const { data } = await getNotifications(first ? { limit: 100 } : { since: since.current, limit: 20 })
       since.current = data.now
       setUnread(data.unread)
       if (first) { setLatest(data.notifications); return }
       if (data.notifications.length) {
-        setLatest(prev => [...data.notifications, ...prev].slice(0, 30))
+        setLatest(prev => [...data.notifications, ...prev].slice(0, 100))
         const newest = data.notifications[0]
         setToast(newest)
         // Not focused: a device with Web Push already got these from the push service.

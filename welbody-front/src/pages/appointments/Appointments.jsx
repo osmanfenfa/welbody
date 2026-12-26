@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { Plus, Calendar, Clock, User } from 'lucide-react'
 import { listAppointments, createAppointment, updateStatus } from '../../api/appointments'
 import { listStaff } from '../../api/directory'
@@ -11,6 +11,8 @@ import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { useAuth } from '../../contexts/AuthContext'
 import { Field, FormActions, FormError, FormGrid } from '../../components/form'
+import { LoadError, SeeMore } from '../../components/ui'
+import { usePages } from '../../utils/usePages'
 
 const STATUS_ACTIONS = {
   scheduled:   ['confirmed', 'cancelled'],
@@ -71,9 +73,6 @@ function AppointmentForm({ onSave, onCancel, saving, error }) {
 }
 
 export default function Appointments() {
-  const [appointments, setAppointments] = useState([])
-  const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [filter, setFilter] = useState('all')
@@ -82,15 +81,10 @@ export default function Appointments() {
 
   const canBook = can('appointment.manage')
 
-  const load = useCallback(() => {
-    setLoading(true)
-    const params = filter !== 'all' ? { status: filter } : {}
-    listAppointments({ ...params, limit: 100 })
-      .then(r => { setAppointments(r.data.appointments || []); setTotal(r.data.total || 0) })
-      .finally(() => setLoading(false))
-  }, [filter])
-
-  useEffect(() => { load() }, [load])
+  // Today and later first (soonest first), then past ones.
+  const { rows: appointments, total, loading, error, more, reload: load } = usePages(
+    page => listAppointments({ ...page, order: 'upcoming', status: filter === 'all' ? undefined : filter })
+      .then(r => ({ rows: r.data.appointments || [], total: r.data.total || 0 })), filter)
 
   const handleCreate = async (data) => {
     setSaving(true); setFormError('')
@@ -128,10 +122,9 @@ export default function Appointments() {
         )}
       </div>
 
-      {!loading && total > appointments.length && (
-        <p className="mb-2 text-xs text-slate-500">Showing the latest {appointments.length} of {total}. Use the filters to narrow the list.</p>
-      )}
-      {loading ? <PageLoader /> : appointments.length === 0 ? (
+      <LoadError error={error} onRetry={load} />
+      {!loading && total > 0 && <p className="mb-2 text-xs text-slate-500">{total} appointment{total === 1 ? '' : 's'}, upcoming first</p>}
+      {loading ? <PageLoader /> : appointments.length === 0 ? !error && (
         <div className="card"><EmptyState title="No appointments" description={filter !== 'all' ? `No ${filter} appointments` : 'No appointments booked yet'} /></div>
       ) : (
         <div className="card overflow-hidden divide-y divide-slate-100">
@@ -168,6 +161,7 @@ export default function Appointments() {
           ))}
         </div>
       )}
+      <SeeMore {...more} />
 
       <Modal open={modal} onClose={() => setModal(false)} title="Book appointment" size="lg">
         <AppointmentForm onSave={handleCreate} onCancel={() => setModal(false)} saving={saving} error={formError} />

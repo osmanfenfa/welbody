@@ -7,6 +7,7 @@ import EmptyState from '../EmptyState'
 import { PageLoader } from '../LoadingSpinner'
 import { blobErrorMessage, errorMessage, openBlob } from '../../utils/files'
 import { fmtDateTime } from '../../utils/dates'
+import { Paged } from '../ui'
 
 const MAX_MB = 10
 
@@ -80,7 +81,7 @@ export default function DocumentsPanel({ patientId, canUpload, encounterId }) {
       {result.key !== key && !result.docs.length ? <PageLoader /> : result.docs.length === 0 ? (
         <div className="card"><EmptyState title="No documents yet" /></div>
       ) : (
-        <ul className="card divide-y divide-slate-100">
+        <Paged as="ul" className="card divide-y divide-slate-100">
           {result.docs.map(d => {
             const Icon = d.content_type === 'application/pdf' ? FileText : ImageIcon
             return (
@@ -95,7 +96,7 @@ export default function DocumentsPanel({ patientId, canUpload, encounterId }) {
               </li>
             )
           })}
-        </ul>
+        </Paged>
       )}
     </div>
   )

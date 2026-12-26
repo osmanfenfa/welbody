@@ -5,7 +5,7 @@ import { deleteAnnouncement, getAnnouncements, getReceipts, markAnnouncementRead
 import { useAuth } from '../../contexts/AuthContext'
 import { FormError } from '../../components/form'
 import Modal from '../../components/Modal'
-import { LoadError, Pill, SectionTitle } from '../../components/ui'
+import { LoadError, Pill, SectionTitle, Paged } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
 import { attempt, useApi } from '../../utils/useApi'
 import { fmtDateTime } from '../../utils/dates'
@@ -85,39 +85,41 @@ export default function Announcements() {
     <div className="space-y-3">
       <LoadError error={error} onRetry={reload} /><FormError error={actionError} />
       {items.length === 0 && <div className="card px-4 py-10 text-center text-sm text-slate-500"><Megaphone className="mx-auto mb-2 h-8 w-8 text-slate-300" aria-hidden="true" />No announcements.</div>}
-      {items.map(a => (
-        <article key={a.announcement_id} className={`card p-4 ${!manage && !a.read_at ? 'border-primary-200 ring-1 ring-primary-100' : ''}`}>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold text-slate-900">{a.title}</h2>
-              <p className="text-xs text-slate-500">{a.created_by_name} · {fmtDateTime(a.created_at)}{a.audience.length ? ` · for ${a.audience.map(r => r.replace('_', ' ').toLowerCase()).join(', ')}` : ''}</p>
+      <Paged step={5} className="space-y-3">
+        {items.map(a => (
+          <article key={a.announcement_id} className={`card p-4 ${!manage && !a.read_at ? 'border-primary-200 ring-1 ring-primary-100' : ''}`}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-slate-900">{a.title}</h2>
+                <p className="text-xs text-slate-500">{a.created_by_name} · {fmtDateTime(a.created_at)}{a.audience.length ? ` · for ${a.audience.map(r => r.replace('_', ' ').toLowerCase()).join(', ')}` : ''}</p>
+              </div>
+              {a.priority !== 'Normal' && <Pill tone={PRIORITY_TONE[a.priority]}>{a.priority}</Pill>}
             </div>
-            {a.priority !== 'Normal' && <Pill tone={PRIORITY_TONE[a.priority]}>{a.priority}</Pill>}
-          </div>
-          <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{a.body}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {manage ? (
-              <>
-                <button type="button" className="btn-secondary" onClick={() => setReceipts(a.announcement_id)}>
-                  <Eye className="h-4 w-4" aria-hidden="true" />{a.read_count} of {a.audience_count} read
+            <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{a.body}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {manage ? (
+                <>
+                  <button type="button" className="btn-secondary" onClick={() => setReceipts(a.announcement_id)}>
+                    <Eye className="h-4 w-4" aria-hidden="true" />{a.read_count} of {a.audience_count} read
+                  </button>
+                  <div className="h-2 min-w-[80px] flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                    <div className="h-full rounded-full bg-green-500" style={{ width: `${a.audience_count ? (100 * a.read_count) / a.audience_count : 0}%` }} />
+                  </div>
+                  <button type="button" className="btn-ghost px-2 text-red-600" aria-label={`Delete ${a.title}`} onClick={async () => {
+                    if (window.confirm('Delete this announcement?') && await attempt(() => deleteAnnouncement(a.announcement_id), setActionError)) reload()
+                  }}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                </>
+              ) : a.read_at ? (
+                <span className="inline-flex items-center gap-1 text-xs text-green-700"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Read {fmtDateTime(a.read_at)}</span>
+              ) : (
+                <button type="button" className="btn-primary" onClick={async () => { if (await attempt(() => markAnnouncementRead(a.announcement_id), setActionError)) reload() }}>
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />I have read this
                 </button>
-                <div className="h-2 min-w-[80px] flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                  <div className="h-full rounded-full bg-green-500" style={{ width: `${a.audience_count ? (100 * a.read_count) / a.audience_count : 0}%` }} />
-                </div>
-                <button type="button" className="btn-ghost px-2 text-red-600" aria-label={`Delete ${a.title}`} onClick={async () => {
-                  if (window.confirm('Delete this announcement?') && await attempt(() => deleteAnnouncement(a.announcement_id), setActionError)) reload()
-                }}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
-              </>
-            ) : a.read_at ? (
-              <span className="inline-flex items-center gap-1 text-xs text-green-700"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Read {fmtDateTime(a.read_at)}</span>
-            ) : (
-              <button type="button" className="btn-primary" onClick={async () => { if (await attempt(() => markAnnouncementRead(a.announcement_id), setActionError)) reload() }}>
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />I have read this
-              </button>
-            )}
-          </div>
-        </article>
-      ))}
+              )}
+            </div>
+          </article>
+        ))}
+      </Paged>
     </div>
   )
 

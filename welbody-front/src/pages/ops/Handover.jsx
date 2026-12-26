@@ -6,7 +6,7 @@ import { CheckCircle2, PenLine } from 'lucide-react'
 import { acknowledgeHandover, getHandover, writeHandover } from '../../api/ops'
 import { useAuth } from '../../contexts/AuthContext'
 import { FormError } from '../../components/form'
-import { LoadError, MyPatientSelect, Pill, Tabs } from '../../components/ui'
+import { LoadError, MyPatientSelect, Pill, Tabs, Paged } from '../../components/ui'
 import { PageLoader } from '../../components/LoadingSpinner'
 import { attempt, useApi } from '../../utils/useApi'
 import { fmtDateTime } from '../../utils/dates'
@@ -53,29 +53,31 @@ function Notes({ hours }) {
     <div className="mx-auto max-w-2xl space-y-3">
       <LoadError error={error} onRetry={reload} /><FormError error={actionError} />
       {notes.length === 0 && <p className="card px-4 py-10 text-center text-sm text-slate-500">No handover notes for your patients in the last {hours} hours.</p>}
-      {notes.map(n => (
-        <article key={n.note_id} className={`card p-4 ${n.acknowledged_at ? '' : 'border-amber-200'}`}>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <Link to={`/patients/${n.patient_id}`} className="font-semibold text-primary-700 hover:underline">{n.patient_name}</Link>
-              <p className="text-xs text-slate-500">{n.bed || 'Not in a bed'} · {n.author_name} ({(n.author_role || '').toLowerCase()}) · {fmtDateTime(n.created_at)}</p>
-            </div>
-            {n.acknowledged_at ? <Pill tone="green">Seen by {n.acknowledged_by_name}</Pill> : <Pill tone="amber">Not acknowledged</Pill>}
-          </div>
-          <dl className="mt-2 space-y-1.5 text-sm">
-            {SBAR.map(([k, label]) => n[k] && (
-              <div key={k} className="grid grid-cols-[1.5rem_1fr] gap-1">
-                <dt className="font-bold text-primary-700" title={label}>{label[0]}</dt><dd className="whitespace-pre-line text-slate-700">{n[k]}</dd>
+      <Paged className="space-y-3">
+        {notes.map(n => (
+          <article key={n.note_id} className={`card p-4 ${n.acknowledged_at ? '' : 'border-amber-200'}`}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <Link to={`/patients/${n.patient_id}`} className="font-semibold text-primary-700 hover:underline">{n.patient_name}</Link>
+                <p className="text-xs text-slate-500">{n.bed || 'Not in a bed'} · {n.author_name} ({(n.author_role || '').toLowerCase()}) · {fmtDateTime(n.created_at)}</p>
               </div>
-            ))}
-          </dl>
-          {!n.acknowledged_at && (
-            <button type="button" className="btn-secondary mt-3 w-full justify-center sm:w-auto" onClick={async () => {
-              if (await attempt(() => acknowledgeHandover(n.note_id), setActionError)) reload()
-            }}><CheckCircle2 className="h-4 w-4" aria-hidden="true" />I have taken over</button>
-          )}
-        </article>
-      ))}
+              {n.acknowledged_at ? <Pill tone="green">Seen by {n.acknowledged_by_name}</Pill> : <Pill tone="amber">Not acknowledged</Pill>}
+            </div>
+            <dl className="mt-2 space-y-1.5 text-sm">
+              {SBAR.map(([k, label]) => n[k] && (
+                <div key={k} className="grid grid-cols-[1.5rem_1fr] gap-1">
+                  <dt className="font-bold text-primary-700" title={label}>{label[0]}</dt><dd className="whitespace-pre-line text-slate-700">{n[k]}</dd>
+                </div>
+              ))}
+            </dl>
+            {!n.acknowledged_at && (
+              <button type="button" className="btn-secondary mt-3 w-full justify-center sm:w-auto" onClick={async () => {
+                if (await attempt(() => acknowledgeHandover(n.note_id), setActionError)) reload()
+              }}><CheckCircle2 className="h-4 w-4" aria-hidden="true" />I have taken over</button>
+            )}
+          </article>
+        ))}
+      </Paged>
     </div>
   )
 }

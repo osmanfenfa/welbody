@@ -5,6 +5,7 @@ import { BellRing, CheckCheck, FlaskConical, Hourglass, ListTodo, Megaphone, Cal
 import { useNotifications } from '../../utils/notify'
 import { enablePhoneNotifications, notificationsSupported } from '../../utils/pwa'
 import { fmtDateTime } from '../../utils/dates'
+import { Paged } from '../../components/ui'
 
 const ICONS = {
   lab_result: FlaskConical, long_wait: Hourglass, task: ListTodo, task_due: ListTodo, announcement: Megaphone,
@@ -32,7 +33,7 @@ export default function Notifications() {
         <p className="text-sm text-slate-600">{unread ? `${unread} unread` : 'All read'}</p>
         {unread > 0 && <button type="button" className="btn-ghost" onClick={() => markRead('all')}><CheckCheck className="h-4 w-4" aria-hidden="true" />Mark all read</button>}
       </div>
-      <ul className="card divide-y divide-slate-100">
+      <Paged as="ul" className="card divide-y divide-slate-100">
         {latest.length === 0 && <li className="px-4 py-10 text-center text-sm text-slate-500">No notifications yet.</li>}
         {latest.map(n => {
           const Icon = ICONS[n.kind] || Bell
@@ -53,7 +54,7 @@ export default function Notifications() {
             </li>
           )
         })}
-      </ul>
+      </Paged>
     </div>
   )
 }

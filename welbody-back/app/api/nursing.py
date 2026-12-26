@@ -87,6 +87,17 @@ def _parse_triage(raw: Optional[str]) -> dict:
         pass
     return {"complaints": None, "triage_notes": raw}
 
+def _latest_per_patient(db: Session, model, when, patient_ids: set, hospital_id: str) -> dict:
+    """The newest record of each patient, in two queries however many patients there are."""
+    if not patient_ids:
+        return {}
+    newest = {}
+    for row_id, patient_id in db.query(model.id, model.patient_id).filter(
+            model.hospital_id == hospital_id, model.patient_id.in_(patient_ids)).order_by(when.desc(), model.id.desc()):
+        newest.setdefault(patient_id, row_id)
+    return {r.patient_id: r for r in db.query(model).filter(model.id.in_(newest.values()))} if newest else {}
+
+
 @router.get("/my-assignments")
 def my_assignments(
     status_filter: Optional[Literal["active", "pending", "completed", "cancelled"]] = None,
@@ -100,23 +111,19 @@ def my_assignments(
     if status_filter is not None:
         query = query.filter(Assignment.status == AssignmentStatus(status_filter))
     total = query.count()
-    assignments = query.order_by(Assignment.assigned_date.desc()).offset(skip).limit(limit).all()
+    assignments = query.order_by(Assignment.assigned_date.desc(), Assignment.id.desc()).offset(skip).limit(limit).all()
+
+    patient_ids = {a.patient_id for a in assignments}
+    patients = {p.patient_id: p for p in db.query(Patient).filter(
+        Patient.hospital_id == hospital_id, Patient.patient_id.in_(patient_ids))} if patient_ids else {}
+    consultations = _latest_per_patient(db, Consultation, Consultation.consultation_date, patient_ids, hospital_id)
+    labs = _latest_per_patient(db, LabResult, LabResult.result_date, patient_ids, hospital_id)
 
     rows = []
     for assignment in assignments:
-        patient = db.query(Patient).filter(Patient.patient_id == assignment.patient_id, Patient.hospital_id == hospital_id).first()
-        latest_consultation = (
-            db.query(Consultation)
-            .filter(Consultation.patient_id == assignment.patient_id, Consultation.hospital_id == hospital_id)
-            .order_by(Consultation.consultation_date.desc())
-            .first()
-        )
-        latest_lab = (
-            db.query(LabResult)
-            .filter(LabResult.patient_id == assignment.patient_id, LabResult.hospital_id == hospital_id)
-            .order_by(LabResult.result_date.desc())
-            .first()
-        )
+        patient = patients.get(assignment.patient_id)
+        latest_consultation = consultations.get(assignment.patient_id)
+        latest_lab = labs.get(assignment.patient_id)
         rows.append(
             {
                 "assignment_id": assignment.assignment_id,

@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext'
 import StatCard from '../components/StatCard'
 import { PageLoader } from '../components/LoadingSpinner'
 import Badge from '../components/Badge'
+import { Paged } from '../components/ui'
 import {
   Users, Calendar, FlaskConical, Pill, Activity,
   ClipboardList, Building2, MessageSquareWarning, BarChart3, Download
@@ -89,7 +90,7 @@ function LabDashboard() {
 function NurseDashboard() {
   const [assignments, setAssignments] = useState([])
   const [loading, setLoading] = useState(true)
-  useEffect(() => { getMyAssignments().then(r => setAssignments(r.data?.assignments || [])).finally(() => setLoading(false)) }, [])
+  useEffect(() => { getMyAssignments({ limit: 500 }).then(r => setAssignments(r.data?.assignments || [])).finally(() => setLoading(false)) }, [])
   if (loading) return <PageLoader />
   return (
     <>
@@ -101,8 +102,8 @@ function NurseDashboard() {
         <div className="px-5 py-4 border-b border-slate-100">
           <h2 className="font-semibold text-slate-900">My Patients</h2>
         </div>
-        <div className="divide-y divide-slate-100">
-          {assignments.slice(0, 8).map(a => (
+        <Paged step={8} className="divide-y divide-slate-100">
+          {assignments.map(a => (
             <div key={a.assignment_id} className="px-5 py-3 flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-slate-800">{a.patient_name || a.patient_id}</p>
@@ -112,7 +113,7 @@ function NurseDashboard() {
             </div>
           ))}
           {assignments.length === 0 && <p className="px-5 py-8 text-center text-sm text-slate-400">No assignments yet</p>}
-        </div>
+        </Paged>
       </div>
     </>
   )
@@ -170,7 +171,7 @@ function TodayAppointments({ appts }) {
       {appts.length === 0 ? (
         <p className="px-5 py-8 text-center text-sm text-slate-400">No appointments today</p>
       ) : (
-        <div className="divide-y divide-slate-100">
+        <Paged step={8} className="divide-y divide-slate-100">
           {appts.map(a => (
             <div key={a.appointment_id} className="px-5 py-3 flex items-center justify-between gap-4">
               <div className="min-w-0">
@@ -183,7 +184,7 @@ function TodayAppointments({ appts }) {
               <Badge status={a.status} />
             </div>
           ))}
-        </div>
+        </Paged>
       )}
     </div>
   )

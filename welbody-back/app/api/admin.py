@@ -187,7 +187,7 @@ def list_users(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role filter")
         query = query.filter(User.role == normalized_role)
     total = query.count()
-    users = query.order_by(User.created_at.desc()).offset(skip).limit(min(limit, 500)).all()
+    users = query.order_by(User.created_at.desc(), User.id.desc()).offset(skip).limit(min(limit, 500)).all()
     return {"users": users, "total": total}
 
 

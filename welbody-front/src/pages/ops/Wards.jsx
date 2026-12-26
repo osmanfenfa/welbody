@@ -162,7 +162,7 @@ export default function Wards() {
       {waiting.length > 0 && (
         <section>
           <SectionTitle hint="Admitted but not yet in a bed. Open a free bed below to put them in it.">Waiting for a bed</SectionTitle>
-          <Table head={['Patient', 'Triage', 'Waiting since']}>
+          <Table step={5} head={['Patient', 'Triage', 'Waiting since']}>
             {waiting.map(w => (
               <tr key={w.encounter_id}>
                 <td className="table-td"><PatientName p={w.patient} /></td>
@@ -208,7 +208,7 @@ export default function Wards() {
                 )}
               </div>
             }>{w.name}</SectionTitle>
-            <Table head={[['Bed', 'w-12'], 'Patient', 'Status', ['In bed', 'hidden sm:table-cell'], ['', 'w-8']]} empty={beds.length ? null : 'No beds match.'}>
+            <Table key={only} step={3} head={[['Bed', 'w-12'], 'Patient', 'Status', ['In bed', 'hidden sm:table-cell'], ['', 'w-8']]} empty={beds.length ? null : 'No beds match.'}>
               {beds.map(b => (
                 <tr key={b.bed_id} onClick={() => setOpen(b.bed_id)} className="cursor-pointer active:bg-slate-50">
                   <td className="table-td font-semibold tabular-nums text-slate-900">{b.label}</td>

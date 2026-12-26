@@ -8,6 +8,7 @@ import SectionCard from '../../components/records/SectionCard'
 import { useForms } from '../../components/records/logic'
 import { errorMessage } from '../../utils/files'
 import { fmtDateTime } from '../../utils/dates'
+import { Paged } from '../../components/ui'
 
 const ROLE_COLOUR = { Triage: 'yellow', Doctor: 'blue', 'Attending doctor': 'blue', Nurse: 'teal', Surgeon: 'orange', 'Lab technician': 'purple', Pharmacist: 'green', Admin: 'gray' }
 
@@ -67,7 +68,7 @@ export default function PatientAdminDetail() {
             <thead className="bg-slate-50"><tr>
               <th className="table-th">Visit</th><th className="table-th">Arrived</th><th className="table-th">Status</th><th className="table-th">Disposition</th>
             </tr></thead>
-            <tbody className="divide-y divide-slate-100">
+            <Paged as="tbody" cols={4} className="divide-y divide-slate-100">
               {rec.encounters.map(e => (
                 <tr key={e.encounter_id}>
                   <td className="table-td font-mono text-xs">{e.encounter_number}</td>
@@ -76,7 +77,7 @@ export default function PatientAdminDetail() {
                   <td className="table-td text-sm">{e.disposition || '—'}</td>
                 </tr>
               ))}
-            </tbody>
+            </Paged>
           </table>
         )}
       </section>
@@ -86,21 +87,21 @@ export default function PatientAdminDetail() {
           Staff involved <span className="font-normal text-slate-500">· registered, treated, tested, dispensed</span>
         </h2>
         {!rec.staff.length ? <p className="px-5 py-4 text-sm text-slate-400">No staff recorded yet.</p> : (
-          <ul className="divide-y divide-slate-100">
+          <Paged as="ul" className="divide-y divide-slate-100">
             {rec.staff.map(person => (
               <li key={`${person.name}-${person.role}`} className="px-5 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-slate-900">{person.name}</span>
                   <Badge label={person.role} color={ROLE_COLOUR[person.role] || 'gray'} />
                 </div>
-                <ul className="mt-1 space-y-0.5">
+                <Paged as="ul" step={5} className="mt-1 space-y-0.5">
                   {person.actions.map((a, i) => (
                     <li key={i} className="text-xs text-slate-600">{a.action}<span className="text-slate-400"> · {a.at ? fmtDateTime(a.at) : '—'}</span></li>
                   ))}
-                </ul>
+                </Paged>
               </li>
             ))}
-          </ul>
+          </Paged>
         )}
       </section>
     </div>

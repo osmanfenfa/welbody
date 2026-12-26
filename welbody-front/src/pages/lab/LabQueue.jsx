@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { getPending, getInProgress, getCompleted, startRequest, submitResult } from '../../api/laboratory'
 import Badge from '../../components/Badge'
 import Modal from '../../components/Modal'
@@ -7,6 +7,8 @@ import EmptyState from '../../components/EmptyState'
 import { Play, CheckCircle, FlaskConical } from 'lucide-react'
 import { Field, FormActions, FormError, FormGrid, Segmented } from '../../components/form'
 import { errorMessage } from '../../utils/files'
+import { LoadError, SeeMore } from '../../components/ui'
+import { usePages } from '../../utils/usePages'
 
 const TABS = [
   { key: 'pending',     label: 'Pending',     color: 'text-yellow-600' },
@@ -15,6 +17,7 @@ const TABS = [
 ]
 
 const FETCH = { pending: getPending, in_progress: getInProgress, completed: getCompleted }
+const TOTAL = { pending: 'total_pending', in_progress: 'total_in_progress', completed: 'total_completed' }
 
 function ResultForm({ request, onSave, onCancel, saving, error }) {
   const [f, setF] = useState({ result_data: '', result_numeric: '', result_unit: '', reference_range: '', interpretation: '', abnormal_flag: 'Normal', technician_name: '' })
@@ -42,25 +45,20 @@ function ResultForm({ request, onSave, onCancel, saving, error }) {
 
 export default function LabQueue() {
   const [tab, setTab] = useState('pending')
-  const [data, setData] = useState({})
-  const [loading, setLoading] = useState(true)
+  const [counts, setCounts] = useState({})
   const [modal, setModal] = useState(null)
   const [saving, setSaving] = useState(false)
   const [acting, setActing] = useState(null)
 
-  const load = useCallback(async (t) => {
-    setLoading(true)
-    try {
-      const res = await FETCH[t]({ limit: 200 })
-      setData(d => ({ ...d, [t]: res.data?.requests || [] }))
-    } finally { setLoading(false) }
-  }, [])
-
-  useEffect(() => { load(tab) }, [tab, load])
+  const { rows: items, loading, error, more, reload } = usePages(page => FETCH[tab](page).then(r => {
+    const total = r.data?.[TOTAL[tab]] || 0
+    setCounts(c => ({ ...c, [tab]: total }))
+    return { rows: r.data?.requests || [], total }
+  }), tab)
 
   const handleStart = async (requestId) => {
     setActing(requestId)
-    try { await startRequest(requestId); setData(d => ({ ...d, in_progress: undefined })); load(tab) }
+    try { await startRequest(requestId); setCounts(c => ({ ...c, in_progress: undefined })); reload() }
     finally { setActing(null) }
   }
 
@@ -70,14 +68,12 @@ export default function LabQueue() {
     try {
       await submitResult(formData)
       setModal(null)
-      setData(d => ({ ...d, completed: undefined })) // refetched when opened
-      load(tab)
+      setCounts(c => ({ ...c, completed: undefined })) // counted again when opened
+      reload()
     }
     catch (e) { setFormError(errorMessage(e, 'Could not submit')) }
     finally { setSaving(false) }
   }
-
-  const items = data[tab] || []
 
   return (
     <div>
@@ -85,12 +81,13 @@ export default function LabQueue() {
         {TABS.map(t => (
           <button key={t.key} onClick={() => setTab(t.key)} aria-pressed={tab === t.key}
             className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${tab === t.key ? `border-primary-600 ${t.color}` : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
-            {t.label} {data[t.key] !== undefined && <span className="ml-1 text-xs bg-slate-100 px-1.5 py-0.5 rounded-full">{data[t.key]?.length || 0}</span>}
+            {t.label} {counts[t.key] !== undefined && <span className="ml-1 text-xs bg-slate-100 px-1.5 py-0.5 rounded-full">{counts[t.key]}</span>}
           </button>
         ))}
       </div>
 
-      {loading ? <PageLoader /> : items.length === 0 ? (
+      <LoadError error={error} onRetry={reload} />
+      {loading ? <PageLoader /> : items.length === 0 ? !error && (
         <div className="card"><EmptyState title={`No ${tab.replace('_',' ')} tests`} /></div>
       ) : (
         <div className="card overflow-hidden divide-y divide-slate-100">
@@ -134,6 +131,7 @@ export default function LabQueue() {
           ))}
         </div>
       )}
+      <SeeMore {...more} />
 
       <Modal open={!!modal} onClose={() => setModal(null)} title="Lab result" size="lg">
         {modal && <ResultForm request={modal} onSave={handleSubmitResult} onCancel={() => setModal(null)} saving={saving} error={formError} />}

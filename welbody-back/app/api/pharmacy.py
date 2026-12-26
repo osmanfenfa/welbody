@@ -199,8 +199,9 @@ def prescription_queue(
         ))
     total = query.count()
     # Pending work oldest first (first come, first served); history newest first.
-    order = Prescription.prescribed_date.asc() if status_filter == "pending" else Prescription.prescribed_date.desc()
-    rows = query.order_by(order).offset(skip).limit(limit).all()
+    order = (Prescription.prescribed_date.asc(), Prescription.id.asc()) if status_filter == "pending" \
+        else (Prescription.prescribed_date.desc(), Prescription.id.desc())
+    rows = query.order_by(*order).offset(skip).limit(limit).all()
 
     stock = {name: qty for name, qty in db.query(func.lower(Drug.name), Drug.quantity_in_stock).filter(Drug.hospital_id == hid)}
     return {

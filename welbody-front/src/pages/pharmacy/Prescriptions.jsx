@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { Search, CheckCircle, Pill, AlertTriangle } from 'lucide-react'
 import { prescriptionQueue, pharmacySummary } from '../../api/pharmacy'
 import { cacheGet, cacheSet, isNetworkError, sendOrQueue } from '../../utils/offline'
@@ -10,6 +10,8 @@ import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { fmtDateTime } from '../../utils/dates'
 import { errorMessage } from '../../utils/files'
+import { LoadError, SeeMore } from '../../components/ui'
+import { usePages } from '../../utils/usePages'
 
 const VIEWS = [
   { key: 'pending', label: 'To dispense' },
@@ -20,32 +22,34 @@ const VIEWS = [
 export default function Prescriptions() {
   const [view, setView] = useState('pending')
   const [search, setSearch] = useState('')
-  const [items, setItems] = useState([])
-  const [total, setTotal] = useState(0)
+  const [query, setQuery] = useState('') // the search, once typing pauses
   const [summary, setSummary] = useState(null)
-  const [loading, setLoading] = useState(true)
   const [dispensing, setDispensing] = useState(null)
   const [message, setMessage] = useState(null)
-  const [cachedAt, setCachedAt] = useState(null) // the list is the copy saved before going offline
   const [queuedIds, setQueuedIds] = useState(() => new Set())
   const { t } = useT()
 
-  const load = useCallback(() => {
-    setLoading(true)
-    const cacheName = `rx:${view}:${search}`
-    Promise.all([prescriptionQueue({ status: view, q: search || undefined }), pharmacySummary()])
-      .then(([q, s]) => {
-        setItems(q.data.prescriptions || []); setTotal(q.data.total || 0); setSummary(s.data); setCachedAt(null)
-        cacheSet(cacheName, { items: q.data.prescriptions || [], total: q.data.total || 0, summary: s.data })
-      })
-      .catch((err) => {
-        const cached = isNetworkError(err) && cacheGet(cacheName)
-        if (cached) { setItems(cached.data.items); setTotal(cached.data.total); setSummary(cached.data.summary); setCachedAt(cached.at) }
-      })
-      .finally(() => setLoading(false))
-  }, [view, search])
+  useEffect(() => { const t = setTimeout(() => setQuery(search), 250); return () => clearTimeout(t) }, [search])
 
-  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t) }, [load])
+  // Offline, the first 100 of the list as last loaded are shown (cachedAt: when that was).
+  const { rows: items, data, loading, error, more, reload: load } = usePages(async page => {
+    const cacheName = `rx:${view}:${query}`
+    try {
+      const [q, s] = await Promise.all([prescriptionQueue({ ...page, status: view, q: query || undefined }), pharmacySummary()])
+      const rows = q.data.prescriptions || []
+      const total = q.data.total || 0
+      setSummary(s.data)
+      if (!page.skip) cacheSet(cacheName, { items: rows.slice(0, 100), total, summary: s.data })
+      return { rows, total }
+    } catch (err) {
+      const cached = !page.skip && isNetworkError(err) && cacheGet(cacheName)
+      if (!cached) throw err
+      setSummary(cached.data.summary)
+      return { rows: cached.data.items, total: cached.data.items.length, count: cached.data.total, cachedAt: cached.at }
+    }
+  }, `${view}|${query}`)
+  const total = data?.count ?? data?.total ?? 0
+  const cachedAt = data?.cachedAt
 
   const handleDispense = async (rx) => {
     setDispensing(rx.prescription_id); setMessage(null)
@@ -95,6 +99,7 @@ export default function Prescriptions() {
         <p className={`text-sm rounded-lg px-3 py-2 mb-4 border ${message.ok ? 'text-green-700 bg-green-50 border-green-200' : 'text-red-600 bg-red-50 border-red-200'}`}>{message.text}</p>
       )}
 
+      <LoadError error={error} onRetry={load} />
       {loading ? <PageLoader /> : (
         <div className="card overflow-hidden">
           <div className="px-5 py-3 border-b border-slate-100 text-xs text-slate-500">{total} prescription{total !== 1 ? 's' : ''}</div>
@@ -135,6 +140,7 @@ export default function Prescriptions() {
               ))}
             </div>
           )}
+          <SeeMore {...more} />
         </div>
       )}
     </div>

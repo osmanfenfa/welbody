@@ -8,6 +8,7 @@ import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { Field, FormActions, FormError, FormGrid } from '../../components/form'
 import { errorMessage } from '../../utils/files'
+import { Paged } from '../../components/ui'
 
 function DeptForm({ initial, onSave, onCancel, loading, error }) {
   const [f, setF] = useState(() => ({ name: '', code: '', description: '', location: '', phone: '',
@@ -85,7 +86,7 @@ export default function AdminDepartments() {
 
   const load = useCallback(() => {
     setLoading(true)
-    listDepartments({ active_only: false }).then(r => setDepartments(r.data.departments)).finally(() => setLoading(false))
+    listDepartments({ active_only: false, limit: 500 }).then(r => setDepartments(r.data.departments)).finally(() => setLoading(false))
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -118,7 +119,7 @@ export default function AdminDepartments() {
       </div>
 
       {loading ? <PageLoader /> : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <Paged step={9} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {departments.length === 0 && <EmptyState title="No departments yet" />}
           {departments.map(d => (
             <div key={d.department_id} className="card p-5">
@@ -139,7 +140,7 @@ export default function AdminDepartments() {
               </div>
             </div>
           ))}
-        </div>
+        </Paged>
       )}
 
       <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.mode === 'create' ? 'New department' : 'Edit department'}>

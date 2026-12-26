@@ -1,23 +1,18 @@
-import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getMyAssignments } from '../../api/nursing'
 import Badge from '../../components/Badge'
 import { PageLoader } from '../../components/LoadingSpinner'
 import EmptyState from '../../components/EmptyState'
 import { ClipboardList, User } from 'lucide-react'
+import { LoadError, SeeMore } from '../../components/ui'
+import { usePages } from '../../utils/usePages'
 
 export default function Assignments() {
-  const [assignments, setAssignments] = useState([])
-  const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
-
-  useEffect(() => {
-    getMyAssignments()
-      .then(r => setAssignments(r.data?.assignments || []))
-      .finally(() => setLoading(false))
-  }, [])
-
-  const active = assignments.filter(a => a.status === 'active')
+  const { rows: assignments, total, data, loading, error, more, reload } = usePages(async page => {
+    const [list, active] = await Promise.all([getMyAssignments(page), getMyAssignments({ status_filter: 'active', limit: 1 })])
+    return { rows: list.data?.assignments || [], total: list.data?.total || 0, active: active.data?.total || 0 }
+  })
 
   if (loading) return <PageLoader />
 
@@ -26,15 +21,16 @@ export default function Assignments() {
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
         <div className="card p-5 flex items-center gap-3">
           <div className="p-2.5 bg-green-50 rounded-xl"><ClipboardList className="h-5 w-5 text-green-600" /></div>
-          <div><p className="text-xs text-slate-500">Active</p><p className="text-2xl font-bold">{active.length}</p></div>
+          <div><p className="text-xs text-slate-500">Active</p><p className="text-2xl font-bold">{data?.active ?? '—'}</p></div>
         </div>
         <div className="card p-5 flex items-center gap-3">
           <div className="p-2.5 bg-slate-50 rounded-xl"><User className="h-5 w-5 text-slate-600" /></div>
-          <div><p className="text-xs text-slate-500">Total</p><p className="text-2xl font-bold">{assignments.length}</p></div>
+          <div><p className="text-xs text-slate-500">Total</p><p className="text-2xl font-bold">{total}</p></div>
         </div>
       </div>
 
-      {assignments.length === 0 ? (
+      <LoadError error={error} onRetry={reload} />
+      {assignments.length === 0 ? !error && (
         <div className="card"><EmptyState title="No assignments" description="You have no patient assignments yet." /></div>
       ) : (
         <div className="card overflow-hidden">
@@ -57,6 +53,7 @@ export default function Assignments() {
               </div>
             ))}
           </div>
+          <SeeMore {...more} />
         </div>
       )}
     </div>

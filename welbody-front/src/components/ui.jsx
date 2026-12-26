@@ -1,7 +1,7 @@
 // Small pieces shared by the operations pages: status pills, compact tables that fit a
 // phone, page tabs, a section header, and a patient chooser that works for every role.
-import { useEffect, useState } from 'react'
-import { AlertCircle, RefreshCw } from 'lucide-react'
+import { Children, useEffect, useState } from 'react'
+import { AlertCircle, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react'
 import { getMyAssignments } from '../api/nursing'
 import { useAuth } from '../contexts/AuthContext'
 import PatientPicker from './PatientPicker'
@@ -25,21 +25,73 @@ export function Pill({ tone = 'slate', children, className = '' }) {
   )
 }
 
+// "See more (12 left)" under a list, and "Show less" once more is showing.
+export function SeeMore({ left, onMore, onLess, busy = false }) {
+  if (!left && !onLess) return null
+  return (
+    <div className="flex justify-center gap-2 px-3 py-2">
+      {left > 0 && (
+        <button type="button" className="btn-ghost text-sm text-primary-700" disabled={busy} onClick={onMore}>
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />{busy ? 'Loading…' : `See more (${left} left)`}
+        </button>
+      )}
+      {onLess && (
+        <button type="button" className="btn-ghost text-sm" onClick={onLess}>
+          <ChevronUp className="h-4 w-4" aria-hidden="true" />Show less
+        </button>
+      )}
+    </div>
+  )
+}
+
+function useSteps(children, step) {
+  const [n, setN] = useState(step)
+  const all = Children.toArray(children)
+  return {
+    rows: all.slice(0, n),
+    more: {
+      left: Math.max(0, all.length - n),
+      onMore: () => setN(v => v + step),
+      onLess: n > step && all.length > step ? () => setN(step) : null,
+    },
+  }
+}
+
+// A list already loaded, shown `step` items at a time. Renders <as className>…</as> and the
+// "See more" button under it. For a table body: as="tbody" cols={number of columns}.
+export function Paged({ as: As = 'div', step = 10, cols, children, ...rest }) {
+  const { rows, more } = useSteps(children, step)
+  if (As === 'tbody') {
+    return (
+      <tbody {...rest}>
+        {rows}
+        {(more.left > 0 || more.onLess) && <tr><td colSpan={cols}><SeeMore {...more} /></td></tr>}
+      </tbody>
+    )
+  }
+  return <><As {...rest}>{rows}</As><SeeMore {...more} /></>
+}
+
 // A table that fits a phone: small text and padding, scrolls sideways if it must.
 // Mark less important columns with className="hidden sm:table-cell".
-export function Table({ head, children, empty, caption }) {
+// Shows `step` rows at a time with "See more"; step={Infinity} shows them all.
+export function Table({ head, children, empty, caption, step = 10 }) {
+  const { rows, more } = useSteps(children, step)
   return (
-    <div className="card overflow-x-auto">
-      <table className="w-full text-left">
-        {caption && <caption className="sr-only">{caption}</caption>}
-        <thead className="border-b border-slate-100 bg-slate-50/60">
-          <tr>{head.map((h, i) => {
-            const [label, cls] = Array.isArray(h) ? h : [h, '']
-            return <th key={i} scope="col" className={`table-th ${cls}`}>{label}</th>
-          })}</tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">{children}</tbody>
-      </table>
+    <div className="card overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          {caption && <caption className="sr-only">{caption}</caption>}
+          <thead className="border-b border-slate-100 bg-slate-50/60">
+            <tr>{head.map((h, i) => {
+              const [label, cls] = Array.isArray(h) ? h : [h, '']
+              return <th key={i} scope="col" className={`table-th ${cls}`}>{label}</th>
+            })}</tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">{rows}</tbody>
+        </table>
+      </div>
+      <SeeMore {...more} />
       {empty && <p className="px-4 py-8 text-center text-sm text-slate-500">{empty}</p>}
     </div>
   )
@@ -102,7 +154,7 @@ export function MyPatientSelect({ value, onChange }) {
   useEffect(() => {
     if (searchable) return undefined
     let live = true
-    getMyAssignments().then(r => {
+    getMyAssignments({ status_filter: 'active', limit: 500 }).then(r => {
       if (!live) return
       const rows = (r.data.assignments || r.data || []).filter(a => String(a.status).toLowerCase().includes('active'))
       const seen = new Map(rows.map(a => [a.patient_id, a.patient_name || a.patient_id]))

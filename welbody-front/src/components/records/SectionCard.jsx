@@ -4,6 +4,7 @@ import Modal from '../Modal'
 import { SectionForm, SectionView } from './fields'
 import { formatValue } from './logic'
 import { fmtDateTime } from '../../utils/dates'
+import { Paged } from '../ui'
 
 // Coloured text, no background. Shades are dark enough to read on white (yellow uses a
 // darker gold so it stays legible).
@@ -83,7 +84,7 @@ export default function SectionCard({ section, payload, canEdit, onSave, onAdd, 
               onSave={async (answers) => { await onSave(answers); setEditing(false) }} />
           ) : isList ? (
             done ? (
-              <ul className="divide-y divide-slate-100">
+              <Paged as="ul" className="divide-y divide-slate-100">
                 {data.map(item => (
                   <li key={item.id} className="flex items-start justify-between gap-3 py-2">
                     <ItemSummary section={section} item={item} />
@@ -100,7 +101,7 @@ export default function SectionCard({ section, payload, canEdit, onSave, onAdd, 
                     )}
                   </li>
                 ))}
-              </ul>
+              </Paged>
             ) : <p className="text-sm text-slate-400">Nothing recorded yet.</p>
           ) : (
             <SectionView section={section} data={data} />
