@@ -176,6 +176,9 @@ class Settings:
         # Empty: the first ALLOWED_ORIGINS entry.
         self.PUBLIC_APP_URL: str = (os.getenv("PUBLIC_APP_URL", "").strip()
                                     or (self.ALLOWED_ORIGINS[0] if self.ALLOWED_ORIGINS else "")).rstrip("/")
+        # This API's own public address, for the logo in emails. Render sets RENDER_EXTERNAL_URL itself.
+        self.PUBLIC_API_URL: str = (os.getenv("PUBLIC_API_URL", "").strip()
+                                    or os.getenv("RENDER_EXTERNAL_URL", "").strip()).rstrip("/")
         self.LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO").upper()
         # API docs expose the full attack surface; off by default in production.
         self.ENABLE_DOCS: bool = _bool("ENABLE_DOCS", self.ENVIRONMENT != "production")

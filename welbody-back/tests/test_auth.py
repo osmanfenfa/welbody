@@ -118,7 +118,9 @@ def test_every_non_public_route_requires_a_token(app, client):
               # The second sign-in step: protected by the short-lived mfa_token in the body instead.
               "/auth/mfa/setup", "/auth/mfa/enable", "/auth/mfa/verify",
               # Anyone holding a training certificate can check it (shows only what the certificate prints).
-              "/training/verify/{code}"}
+              "/training/verify/{code}",
+              # The Welbody logo shown in emails.
+              "/email/logo.png"}
     from tests.conftest import all_routes
     unprotected = []
     for route in all_routes(app):

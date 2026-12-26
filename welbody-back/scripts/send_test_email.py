@@ -4,13 +4,14 @@ Check that Welbody can send emails (the sign-up codes), before setting it up on 
     python -m scripts.send_test_email you@example.com
 
 It asks for the Brevo API key (nothing is shown while you type or paste) and the sender
-address, unless BREVO_API_KEY and EMAIL_FROM are already set. Nothing is saved.
+address, unless BREVO_API_KEY and EMAIL_FROM are already set. Nothing is saved. The email
+looks like the real sign-up email, with the example code 123456.
 """
 import getpass
 import sys
 
 from app.core.config import settings
-from app.services import email_service
+from app.services import email_service, email_templates
 
 HINTS = (
     ("key not found", "The API key is wrong. Copy it again from Brevo: SMTP & API > API keys. It starts with xkeysib-."),
@@ -29,9 +30,9 @@ def main(to: str) -> int:
     if settings.BREVO_API_KEY.startswith("xsmtpsib-"):
         print("That is an SMTP key. Welbody needs the API key, which starts with xkeysib-.")
         return 1
-    text = "This is a test from Welbody. If you can read it, sign-up codes will arrive too."
+    text, html = email_templates.signup_code("123456", 15, "Welbody Official")
     try:
-        email_service.send(to, "Welbody test email", text, f"<p>{text}</p>")
+        email_service.send(to, "Welbody test email", text, html)
     except email_service.EmailError as exc:
         print(f"Not sent. Brevo said: {exc}")
         print(next((hint for word, hint in HINTS if word in str(exc).lower()), ""))

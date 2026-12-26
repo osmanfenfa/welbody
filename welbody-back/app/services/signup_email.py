@@ -13,7 +13,6 @@ import hmac
 import math
 import secrets
 from datetime import datetime, timedelta, timezone
-from html import escape
 from uuid import uuid4
 
 import jwt
@@ -21,7 +20,7 @@ from fastapi import HTTPException, status
 
 from app.core.config import settings
 from app.core.rate_limit import limiter
-from app.services import email_service
+from app.services import email_service, email_templates
 
 MINUTES = 15
 TRIES = 5
@@ -36,7 +35,7 @@ def _refuse(code: str, message: str, http: int = status.HTTP_400_BAD_REQUEST) ->
     return HTTPException(status_code=http, detail={"code": code, "message": message})
 
 
-def send_code(email: str) -> str:
+def send_code(email: str, name: str | None = None) -> str:
     """Emails a new code and returns the token that goes with it."""
     if not email_service.enabled():
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -46,11 +45,7 @@ def send_code(email: str) -> str:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": str(math.ceil(wait))},
                             detail=f"Too many codes were sent to this address. Try again in {math.ceil(wait / 60)} minute(s).")
     code, jti = f"{secrets.randbelow(10 ** 6):06d}", uuid4().hex
-    text = (f"Your Welbody code is {code}\n\nEnter it on the sign-up page to confirm your email address. "
-            f"It works for {MINUTES} minutes.\n\nIf you did not sign up, ignore this email: no account is created.")
-    html = "".join(f"<p>{escape(p)}</p>" for p in text.split("\n\n")[1:])
-    html = (f'<div style="font-family:Arial,sans-serif;font-size:15px;color:#0f172a"><p>Your Welbody code is</p>'
-            f'<p style="font-size:30px;font-weight:bold;letter-spacing:6px">{code}</p>{html}</div>')
+    text, html = email_templates.signup_code(code, MINUTES, name)
     try:
         email_service.send(email, f"{code} is your Welbody code", text, html)
     except email_service.EmailError:

@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.db.session import SessionLocal
 from app.db.tenant import system_access
 from app.models.hospital import Hospital
-from app.services import email_service
+from app.services import email_service, email_templates
 from tests.conftest import PASSWORD
 
 
@@ -132,3 +132,22 @@ def test_verification_switched_off(client, monkeypatch):
     monkeypatch.setattr(settings, "EMAIL_VERIFICATION_REQUIRED", False)
     assert client.post("/admin/signup/email-code", json=_form()).json() == {"required": False}
     assert client.post("/admin/signup", json=_form()).status_code == 201
+
+
+def test_the_email_shows_the_name_but_never_a_message_typed_as_a_name(client):
+    _ask(client, _form(full_name="Welbody Official"))
+    mail = email_service.outbox[-1]
+    code = re.search(r"\d{6}", mail["text"]).group()
+    assert code in mail["html"] and "intended for Welbody Official" in mail["html"]
+    for name in ("Win at evil.com", "<b>Hi</b>", "Call 076123456"):
+        _, html = email_templates.signup_code("123456", 15, name)
+        assert "intended for" not in html and name not in html
+    assert email_templates.shown_name("Dr. Mary-Ann N'Diaye") == "Dr. Mary-Ann N'Diaye"
+
+
+def test_the_logo_in_the_email_is_public(client, monkeypatch):
+    monkeypatch.setattr(settings, "PUBLIC_API_URL", "https://api.example.org")
+    assert 'src="https://api.example.org/email/logo.png"' in email_templates.signup_code("123456", 15)[1]
+    r = client.get("/email/logo.png")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert r.headers["cross-origin-resource-policy"] == "cross-origin" and "public" in r.headers["cache-control"]

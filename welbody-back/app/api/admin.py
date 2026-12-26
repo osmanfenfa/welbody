@@ -71,7 +71,7 @@ def signup_email_code(payload: AdminSignupRequest, db: Session = Depends(get_db)
     with system_access(db):
         _check_signup(db, payload)
         db.rollback()  # give the connection back: sending can take some seconds
-    return {"required": True, "email_token": signup_email.send_code(payload.email), "minutes": signup_email.MINUTES}
+    return {"required": True, "email_token": signup_email.send_code(payload.email, payload.full_name), "minutes": signup_email.MINUTES}
 
 
 @router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)

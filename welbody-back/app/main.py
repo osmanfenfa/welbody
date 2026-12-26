@@ -1,10 +1,11 @@
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
@@ -42,6 +43,7 @@ from app.api.platform import router as platform_router  # noqa: E402
 from app.api.training import router as training_router  # noqa: E402
 from app.api.ops_wards import router as ops_wards_router  # noqa: E402
 from app.services import monitor_service  # noqa: E402
+from app.services.email_templates import LOGO_PATH  # noqa: E402
 from app.services.audit_service import AuditService  # noqa: E402
 
 logger = get_logger("welbody")
@@ -178,6 +180,13 @@ for router in (
 @app.get("/health", tags=["meta"])
 def health():
     return {"status": "ok"}
+
+
+@app.api_route(LOGO_PATH, methods=["GET", "HEAD"], include_in_schema=False)
+def email_logo():
+    """The logo shown in emails: public, and allowed inside a webmail page."""
+    return FileResponse(Path(__file__).parent / "assets" / "email-logo.png", media_type="image/png", headers={
+        "Cache-Control": "public, max-age=604800", "Cross-Origin-Resource-Policy": "cross-origin"})
 
 
 @app.get("/", tags=["meta"])

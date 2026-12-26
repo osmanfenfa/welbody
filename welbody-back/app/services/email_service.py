@@ -30,7 +30,7 @@ def enabled() -> bool:
 def send(to: str, subject: str, text: str, html: str) -> None:
     if not (settings.BREVO_API_KEY and settings.EMAIL_FROM):
         if settings.ENVIRONMENT == "test":
-            outbox.append({"to": to, "subject": subject, "text": text})
+            outbox.append({"to": to, "subject": subject, "text": text, "html": html})
         elif settings.ENVIRONMENT == "production":
             raise EmailError("BREVO_API_KEY and EMAIL_FROM are not set")
         else:
