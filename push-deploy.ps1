@@ -45,7 +45,7 @@ git -C $To diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {
   Write-Host "No changes to commit."
 } else {
-  git -C $To diff --cached --stat
+  git --no-pager -C $To diff --cached --stat
   git -C $To commit -q -m $Message
   if ($LASTEXITCODE -ne 0) { Stop-Script "git commit failed" }
 }
